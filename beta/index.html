@@ -2558,6 +2558,70 @@ const CURVE_CHUNK = [
 ].join('\n');
 function curveHook(sh){ sh.uniforms.uCurve = curveU; sh.vertexShader = 'uniform float uCurve;\n' + sh.vertexShader.replace('#include <project_vertex>', CURVE_CHUNK); }
 function curvify(m){ m.onBeforeCompile = curveHook; return m; }
+/* ================= v21 PERFORMANCE: no rule or look changes — less work per frame and fewer hitches =================
+   1. decor: hidden pieces and pieces below the curved horizon are not sent to the GPU (instances are packed);
+   2. tunnel props: only the slots really in use are drawn;
+   3. cloning a prop no longer serialises its userData (that froze the fork spawn for ~90 ms);
+   4. shaders of late-coming materials are compiled on the loading screen; chapter pictures are decoded and uploaded
+      between questions instead of at the moment they first show;
+   5. the six start models download in parallel. */
+const PERF = {on:!/noperf/.test(location.search), cullN:0, drawN:0, texQ:[], hintEl:null, hudEl:null};
+
+/* (3) Object3D.copy deep-copies userData through JSON — with a geometry or a canvas inside that costs milliseconds per clone */
+(function(){
+  const copy0 = T.Object3D.prototype.copy, EMPTY = {};
+  T.Object3D.prototype.copy = function(src, rec){
+    if (!PERF.on || !src || !src.userData) return copy0.call(this, src, rec);
+    const ud = src.userData; src.userData = EMPTY;
+    try { copy0.call(this, src, rec); } finally { src.userData = ud; }
+    this.userData = Object.assign({}, ud);
+    return this;
+  };
+})();
+
+/* (1) how far a piece of height h can still stick out above the ground horizon of the bent world
+   (world bends down by k·d²; the camera is camH above the ground): d < (√h + √camH) / √k */
+function scnFar(h, camH, k){ return k > 1e-6 ? (Math.sqrt(h * 1.25 + 0.6) + Math.sqrt(camH + 1.2)) / Math.sqrt(k) + 10 : 1e9; }
+
+/* (4b) chapter pictures: decode off the main thread, then upload one per frame while nothing is being asked */
+function texWarmGo(tx){
+  const go = () => { if (PERF.texQ.indexOf(tx) < 0) PERF.texQ.push(tx); };
+  try { const d = tx.image && tx.image.decode && tx.image.decode(); if (d && d.then) d.then(go, go); else go(); } catch(e) { go(); }
+}
+function texWarm(tx){
+  if (!PERF.on || !tx || tx.wrHot) return tx; tx.wrHot = true;
+  if (tx.wrOk) texWarmGo(tx); else tx.wrWant = true;
+  return tx;
+}
+/* (4a) shader variants that used to compile in the middle of a run: drawn-prop / mob billboards and kit models used as single meshes */
+const PERF_WARM = [];
+function perfWarmGroup(){
+  const g = new T.Group(), geo = new T.PlaneGeometry(0.01, 0.01);
+  if (!PERF_WARM.length) {
+    const c = document.createElement('canvas'); c.width = c.height = 2; const tx = new T.CanvasTexture(c);
+    PERF_WARM.push(curvify(new T.MeshBasicMaterial({map:tx, alphaTest:0.42, side:T.DoubleSide, transparent:false})));
+  }
+  PERF_WARM.forEach(m => g.add(new T.Mesh(geo, m)));
+  const seen = new Set();
+  for (const k in KIT18.n) KIT18.n[k].traverse(o => { if (o.isMesh && o.material && !seen.has(o.material)) { seen.add(o.material); const m = new T.Mesh(o.geometry, o.material); m.scale.setScalar(0.0001); g.add(m); } });
+  g.position.set(0, -40, -20); return g;
+}
+function perfWarmCompile(){
+  if (!PERF.on) return;
+  try { const g = perfWarmGroup(); scene.add(g); renderer.compile(scene, camera); scene.remove(g); } catch(e) { console.error('perf warm', e); }
+}
+function v21Frame(sdt, dt){
+  if (!PERF.texQ.length) return;
+  const busy = (G.mode === 'run' || G.mode === 'boss') && (G.phase === 'question' || G.phase === 'resolve' || G.phase === 'duel');
+  if (busy) return;
+  const tx = PERF.texQ.shift(); try { if (tx.image && renderer.initTexture) renderer.initTexture(tx); } catch(e) {}
+}
+/* blob shadows share their geometry (one per size step) instead of making a new one for every creature */
+const SHADOW_GEO = {};
+function shadowGeo(r){ const k = Math.max(1, Math.round(r * 50)); return SHADOW_GEO[k] || (SHADOW_GEO[k] = circ(k / 50, 14)); }
+/* test hook: rebuild the instance lists of the current frame without advancing anything */
+PERF.refresh = function(){ try { const s = SETS[activeSet]; if (s) s.dirty = true; updateScenery(0); if (TR.segIM && TR.segIM.visible) tunnelMatrices(); } catch(e) { console.error('perf refresh', e); } };
+
 
 const MC = new Map();
 function mat(color, o){
@@ -2637,8 +2701,11 @@ function indexNodes(scene, into){ scene.children.slice().forEach(n => { into[str
 function sizeOf(o){ const b = new T.Box3().setFromObject(o); const s = new T.Vector3(); b.getSize(s); return s; }
 function scriptLoad(url){ return new Promise((res, rej) => { const el = document.createElement('script'); el.src = url; el.onload = res; el.onerror = () => rej(new Error('script ' + url)); document.head.appendChild(el); }); }
 function b64buf(b64){ const bin = atob(b64), n = bin.length, u = new Uint8Array(n); for (let i = 0; i < n; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
+const GLB_PRE = {};
+function glbPrefetch(names){ names.forEach(n => { if (!(window.WR_GLB && window.WR_GLB[n]) && !GLB_PRE[n]) { const p = scriptLoad('models/' + n + '.js'); p.catch(() => {}); GLB_PRE[n] = p; } }); }
 async function loadGLB(loader, name){
-  if (!(window.WR_GLB && window.WR_GLB[name])) await scriptLoad('models/' + name + '.js');
+  if (GLB_PRE[name]) { const p = GLB_PRE[name]; delete GLB_PRE[name]; await p; }
+  else if (!(window.WR_GLB && window.WR_GLB[name])) await scriptLoad('models/' + name + '.js');
   const b = window.WR_GLB && window.WR_GLB[name]; if (!b) throw new Error('no data ' + name); delete window.WR_GLB[name];
   const buf = b64buf(b);
   return new Promise((res, rej) => loader.parse(buf, '', res, e => rej(e || new Error('parse ' + name))));
@@ -2647,6 +2714,7 @@ async function loadAssets(setProgress){
   const loader = new T.GLTFLoader();
   const files = [['hero3', 1.27], ['vamp3', 1.24], ['cat4', 0.9], ['wolf', 0.74], ['wba', 1.26], ['props', 0.36]];
   const total = files.reduce((a, f) => a + f[1], 0); let done = 0; const got = {};
+  if (PERF.on) glbPrefetch(files.map(f => f[0]));
   for (const [name, w] of files) {
     setProgress((done + w * 0.15) / total);
     got[name] = await loadGLB(loader, name);
@@ -2806,7 +2874,7 @@ const orb = new T.Mesh(new T.PlaneGeometry(1, 1), orbMat); orb.position.set(-22,
 
 /* scenery */
 const shadowMat = mat(0x1e1838, {basic:true, opacity:0.22});
-function addShadow(g, r){ const s = M(circ(r, 14), shadowMat, 0, 0.05, 0); s.rotation.x = -Math.PI / 2; g.add(s); return s; }
+function addShadow(g, r){ const s = M(PERF.on ? shadowGeo(r) : circ(r, 14), shadowMat, 0, 0.05, 0); s.rotation.x = -Math.PI / 2; g.add(s); return s; }
 function addRing(g){ const s = M(circ(1.0, 16), mat(0xff2a4a, {basic:true, opacity:0.35}), 0, 0.07, 0); s.rotation.x = -Math.PI / 2; g.add(s); }
 const GREENS = [0x3fa64a, 0x4fb84a, 0x2f9a55, 0x61c04a, 0x1f8f5a];
 const TRUNK = 0x8a5a33;
@@ -4404,7 +4472,7 @@ function toast(title, sub, kind){
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; if (window.__mark) window.__mark('тост скрыт', 0); }, kind === 'bad' ? 2100 : 1300);
 }
 let hintTimer = 0;
-function hint(text, ms){ if (S.opt && S.opt.hints === false && (G.mode === 'run' || G.mode === 'boss')) return; const el = $('#hint'); el.textContent = text; el.hidden = false; clearTimeout(hintTimer); hintTimer = setTimeout(() => { el.hidden = true; }, ms || 4500); }
+function hint(text, ms){ if (S.opt && S.opt.hints === false && (G.mode === 'run' || G.mode === 'boss')) return; const el = $('#hint'); el.textContent = text; el.hidden = false; try { placeHint(); } catch(e) {} clearTimeout(hintTimer); hintTimer = setTimeout(() => { el.hidden = true; }, ms || 4500); }
 /* ================= MOTION / FX HELPERS ================= */
 const coinPill = $('#coinTxt').parentNode, appEl = $('#app'), flyLayer = $('#flyLayer');
 const canAnim = !!(document.body.animate) && !reducedMotion;
@@ -5990,7 +6058,7 @@ function downSwipe(){
 const ASSET = {tex:{}};
 function assetTex(name){
   if (ASSET.tex[name]) return ASSET.tex[name];
-  const t = new T.TextureLoader().load('a/' + name, tx => { tx.wrOk = true; }, undefined, () => { t.wrBad = true; });
+  const t = new T.TextureLoader().load('a/' + name, tx => { tx.wrOk = true; if (tx.wrWant) texWarmGo(tx); }, undefined, () => { t.wrBad = true; });
   t.anisotropy = 2; ASSET.tex[name] = t; return t;
 }
 const BEAST_DIM = {1:[7.6, 7.6 * 419 / 640], 2:[7.6, 7.6 * 366 / 640]};
@@ -6273,7 +6341,8 @@ function sayClamp(p, s){
 let v17fc = 0;
 function v17Frame(sdt, dt){
   v17fc++;
-  if (!$('#hint').hidden) placeHint();
+  if (!PERF.hintEl) PERF.hintEl = $('#hint');
+  if (!PERF.hintEl.hidden && (!PERF.on || (v17fc & 7) === 3)) placeHint();
   if ((v17fc & 7) === 0) { const hud = $('#hud'); SAY.top = hud.hidden ? stageRect.y + 60 : hud.getBoundingClientRect().bottom - appEl.getBoundingClientRect().top + 4; }
   updateBite(sdt);
   if (S.hard && G.mode === 'run') hardFrame(sdt);
@@ -6284,7 +6353,7 @@ function postHero17(sdt, dt){ postHeroBite(sdt); if (!CHARM.built && hero && her
 
 SONGS.push(CUSTOM_SONG);
 function mobOk(){ const b = BIOV.cur; return !!(b && BIO.bio[b] && BIO.bio[b].some(x => x.k === 'mob') && bioTex(b).wrOk); }
-function prefetchWorld(){ const w = CH_WORLD[curCh().id]; if (!w) return; const seen = {}; w.stages.forEach(st => { if (st.bio && !seen[st.bio]) { seen[st.bio] = 1; bioTex(st.bio); } if (st.pano && !seen['p' + st.pano]) { seen['p' + st.pano] = 1; assetTex('pano_' + st.pano + '.webp'); } }); }
+function prefetchWorld(){ const w = CH_WORLD[curCh().id]; if (!w) return; const seen = {}; w.stages.forEach(st => { if (st.bio && !seen[st.bio]) { seen[st.bio] = 1; texWarm(bioTex(st.bio)); } if (st.pano && !seen['p' + st.pano]) { seen['p' + st.pano] = 1; texWarm(assetTex('pano_' + st.pano + '.webp')); } }); }
 async function startBossLoad(){ const ch = curCh().id; if (A.ok && DBOSS[ch] && !A.dboss[DBOSS[ch].model]) { toast('Босс просыпается…', DBOSS[ch].name, 'boss'); try { await ensureDanceBoss(ch); } catch(e) { console.error('boss load', e); } } startBoss(); }
 function renderSongs(){
   renderSongs0();
@@ -6613,7 +6682,7 @@ function v12Frame(sdt, dt){
   if (G.mode === 'run') updateVdown(); else if (!vdownEl.hidden) vdownEl.hidden = true;
   if (vSlab) vSlab.visible = V.mode === 'road';
   if (V.mode === 'road') updateVampRoad(sdt);
-  musicMood(); v17Frame(sdt, dt); v18Frame(sdt, dt); v19Frame(sdt, dt); v20Frame(sdt, dt);
+  musicMood(); v17Frame(sdt, dt); v18Frame(sdt, dt); v19Frame(sdt, dt); v20Frame(sdt, dt); v21Frame(sdt, dt);
 }
 
 G.anims = [];
@@ -7184,7 +7253,7 @@ function prewarm(){
     burst(0, 1, -14, 0xffffff, 1, 1); bubble.visible = true;
     const vis = []; for (const k in SETS) { const s = SETS[k]; if (s) s.types.forEach(t => t.ims.forEach(im => { vis.push([im, im.visible]); im.visible = true; })); }
     if (TR.kit) { TR.kit.tpl.position.set(0, 0, -40); grp.add(TR.kit.tpl); TR.segIM.visible = TR.lampIM.visible = true; tunnelMatrices(); tunnelDecoVis(true); }
-    scene.add(grp);
+    scene.add(grp); const wg21 = PERF.on ? perfWarmGroup() : null; if (wg21) grp.add(wg21);
     renderer.compile(scene, camera);
     renderer.render(scene, camera);
     if (TR.kit) { grp.remove(TR.kit.tpl); TR.segIM.visible = TR.lampIM.visible = false; tunnelDecoVis(false); }
@@ -7296,7 +7365,8 @@ function buildKit18Sets(){
   /* compile the new shaders now, not in the middle of a run */
   try {
     const tmp = []; ['tw18', 'sw18'].forEach(k => SETS[k].types.forEach(t => t.ims.forEach(im => { tmp.push(im); im.visible = true; })));
-    renderer.compile(scene, camera); tmp.forEach(im => { im.visible = false; });
+    const wg = PERF.on ? perfWarmGroup() : null; if (wg) scene.add(wg);
+    renderer.compile(scene, camera); tmp.forEach(im => { im.visible = false; }); if (wg) scene.remove(wg);
   } catch(e) {}
 }
 
@@ -7477,18 +7547,31 @@ function sceneryGo(name, front){
 function scnUpd(name, move, leaving){
   const set = SETS[name]; if (!set) return true;
   if (move === 0 && !set.dirty && !(TUNE.fx.wind > 0)) return false; set.dirty = false; let alive = 0;
-  for (const ty of set.types) {
+  const types = set.types, P_ON = PERF.on, camZ = camera.position.z, camH = Math.max(0.5, camera.position.y), kC = curveU.value;
+  for (let ti = 0; ti < types.length; ti++) {
+    const ty = types[ti], ims = ty.ims, nI = ims.length;
     const items = ty.items, tt = TS(name, ty.name), td = tt && tt.d != null ? tt.d : 1, tsc = tt && tt.s || 1, tx = tt && tt.x || 1;
+    let w = 0;
     for (let k = 0; k < items.length; k++) {
       const it = items[k]; it.z += move;
       if (it.z > 16) { sceneryPlace(it, it.z - 246); if (leaving) it.gone = true; else it.hold = false; }
       if (!it.gone) alive++;
       const hide = it.gone || it.hold || (TR.J && sceneryCut(it)) || (td < 1 && tHash(k) >= td) || (it.center && centerBlocked(it.z));
-      it.wx = it.x * tx; it.ws = hide ? 0 : it.s * tsc;
-      dummy.position.set(it.wx, 0, it.z); dummy.rotation.set(0, it.ry, it.rz + (ty.wind ? fxWind(it, ty.wind) : 0)); dummy.scale.setScalar(hide ? 0.0001 : it.s * tsc); dummy.updateMatrix();
-      for (const im of ty.ims) im.setMatrixAt(k, dummy.matrix);
+      const sc = it.s * tsc;
+      it.wx = it.x * tx; it.ws = hide ? 0 : sc;
+      if (P_ON) {
+        /* nothing to draw: hidden, a fence gap, or wholly below the horizon of the bent world */
+        if (hide || sc <= 0.0002) continue;
+        if (camZ - it.z > scnFar((ty.h0 || 1) * sc, camH, kC)) { PERF.cullN++; continue; }
+        dummy.position.set(it.wx, 0, it.z); dummy.rotation.set(0, it.ry, it.rz + (ty.wind ? fxWind(it, ty.wind) : 0)); dummy.scale.setScalar(sc); dummy.updateMatrix();
+        for (let j = 0; j < nI; j++) ims[j].setMatrixAt(w, dummy.matrix);
+        w++;
+      } else {
+        dummy.position.set(it.wx, 0, it.z); dummy.rotation.set(0, it.ry, it.rz + (ty.wind ? fxWind(it, ty.wind) : 0)); dummy.scale.setScalar(hide ? 0.0001 : sc); dummy.updateMatrix();
+        for (let j = 0; j < nI; j++) ims[j].setMatrixAt(k, dummy.matrix);
+      }
     }
-    for (const im of ty.ims) im.instanceMatrix.needsUpdate = true;
+    for (let j = 0; j < nI; j++) { const im = ims[j]; if (P_ON) { im.count = w; PERF.drawN += w; if (w) { im.instanceMatrix.updateRange.offset = 0; im.instanceMatrix.updateRange.count = w * 16; im.instanceMatrix.needsUpdate = true; } } else { im.count = items.length; im.instanceMatrix.needsUpdate = true; } }
   }
   return leaving && alive === 0;
 }
@@ -8289,13 +8372,14 @@ function tunnelDecoMatrices(){
   }
   TUN.torchIM.instanceMatrix.needsUpdate = TUN.flameIM.instanceMatrix.needsUpdate = TUN.webIM.instanceMatrix.needsUpdate = true;
   for (const P of TUN.props) {
+    const ims = P.ims, nI = ims.length; let w = 0;
     for (let i = 0; i < SEG_N; i++) for (let e = 0; e < 2; e++) {
       const slot = TUN_PROPS[(i * 5 + e * 3) % TUN_PROPS.length], s = TR.segs[i], side = e ? 1 : -1, use = s.on && slot && slot[0] === P.name;
       if (use) { _tq.position.set(side * slot[2], 0, s.z + (e ? 1.6 : -1.4)); _tq.rotation.set(0, side < 0 ? Math.PI / 2 : -Math.PI / 2, 0); _tq.scale.setScalar(slot[1]); }
-      else { _tq.position.set(0, -50, 0); _tq.scale.setScalar(0.0001); }
-      _tq.updateMatrix(); P.ims.forEach(im => im.setMatrixAt(i * 2 + e, _tq.matrix));
+      else { if (PERF.on) continue; _tq.position.set(0, -50, 0); _tq.scale.setScalar(0.0001); }
+      _tq.updateMatrix(); const at = PERF.on ? w : i * 2 + e; for (let j = 0; j < nI; j++) ims[j].setMatrixAt(at, _tq.matrix); w++;
     }
-    P.ims.forEach(im => { im.instanceMatrix.needsUpdate = true; });
+    for (let j = 0; j < nI; j++) { const im = ims[j]; im.count = PERF.on ? w : SEG_N * 2; if (im.count) im.instanceMatrix.needsUpdate = true; }
   }
 }
 function tunnelMatrices(){
@@ -8366,7 +8450,7 @@ function swarmFrame(dt, move){
       if (c.z > -1.5) swarmJoin(c);
     } else if (c.mode === 'chase') {
       /* clump: drift towards the neighbours, but keep a little space */
-      let ax = 0, cnt = 0; for (const o of TUN.swarm) { if (o === c || o.mode !== 'chase') continue; const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz); if (d < 0.55 && d > 0) { c.ox -= dx / d * dt * 1.2; c.oz -= dz / d * dt * 0.8; } else if (d < 2.5) { ax += o.x; cnt++; } }
+      let ax = 0, cnt = 0; for (let oi = 0, SW = TUN.swarm; oi < SW.length; oi++) { const o = SW[oi]; if (o === c || o.mode !== 'chase') continue; const dx = o.x - c.x, dz = o.z - c.z, d = Math.sqrt(dx * dx + dz * dz); if (d < 0.55 && d > 0) { c.ox -= dx / d * dt * 1.2; c.oz -= dz / d * dt * 0.8; } else if (d < 2.5) { ax += o.x; cnt++; } }
       if (cnt) c.ox += (ax / cnt - c.x) * dt * 0.25;
       c.ox = clamp(c.ox, -4.3, 4.3); c.oz = clamp(c.oz, 0.1, 2.2);
       const tx = hx * 0.35 + c.ox, tz = c.oz + lz;
@@ -8834,7 +8918,7 @@ function swarmFrame(dt, move){
       if (c.z < 3.6) swarmJoin(c);
     } else if (c.mode === 'chase') {
       let ax = 0, cnt = 0;
-      for (const o of TUN.swarm) { if (o === c || o.mode !== 'chase') continue; const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz); if (d < 0.42 && d > 0) { c.ox -= dx / d * dt * 1.4; c.oz -= dz / d * dt * 0.9; } else if (d < 2.2) { ax += o.x; cnt++; } }
+      for (let oi = 0, SW = TUN.swarm; oi < SW.length; oi++) { const o = SW[oi]; if (o === c || o.mode !== 'chase') continue; const dx = o.x - c.x, dz = o.z - c.z, d = Math.sqrt(dx * dx + dz * dz); if (d < 0.42 && d > 0) { c.ox -= dx / d * dt * 1.4; c.oz -= dz / d * dt * 0.9; } else if (d < 2.2) { ax += o.x; cnt++; } }
       if (cnt) c.ox += (ax / cnt - c.x) * dt * 0.18;
       const side = Math.abs(c.ox) > 2.4;
       c.oz -= dt * 0.05;
@@ -9839,7 +9923,7 @@ function endBoot(){
   else buildSceneryProc();
   setPal('dusk', 'day', true); prewarm(); setTimeout(renderMusic, 400); window.__bootDone = true; if (BETA) {} else if (TG.ok) tgCloudInit(); else cloudInit(); if (G.mode === 'home') renderHome(); loadEl.classList.add('out'); setTimeout(() => { loadEl.hidden = true; }, 600);
 }
-if (/debug/.test(location.search)) window.__WR = {get TUNE(){ return TUNE; }, buildCharm, CH2, FB, buildCaveMouth, duelFit, FX, fxKind, hitPenalty, lossBadge, sentOn, applyResults, railAway, openChest, mobYaw, airborne, cloudTex18, ISL_DATA, swarmFrame, ICONS, drawIcon, skOpen, SKED, offlineRender, foldLoop, SONGS, MUS_SR, LAYER_MIX, speak, voiceFetch, TR, V, SETS, SKYI, BIOV2:BIOV, get palK(){ return palK; }, get activeSet(){ return activeSet; }, inTunnel, KIT18, TUN, SCN, LOCS, curLoc, advanceLoc, loadKit18, swarmSpawn, vampScare, sceneryGo, VOICE, TRY, BIOV, setBiome, lvProgress, lvAfterRun, chLvl, applyChapterStages, prefetchWorld, startBossLoad, ensureDanceBoss, DW, giveRelic, showRelic, COLL, hint, BITE, catBiteStart, catBiteEnd, laneSwap, spawnSoul, loadCustomFile, idbGet, G, S, scene, camera, renderer, A, get hero(){ return hero; }, startRun, startBoss, setLane, jump, WORDS, plan, goHome, endRun, setArena, resolveRun, slide, stageUp, startDash, spawnObstacle, spawnPickup, coinPattern, activatePup, banner, obstacles, step:(n, d) => { for (let i = 0; i < n; i++) update(d || 1/30); }, get palK(){ return palK; }, get keep(){ return keepAlive ? (keepAlive.paused ? 'paused' : 'playing ' + keepAlive.currentTime.toFixed(2)) : 'none'; }, STAGES, useSword, V, CAT, vampRoadSpawn, catJump, tapT, tapScreen, MUS, renderMusic, musicPlay, slashFx, batsKill, SETS, kitNode, update, chargeSword, screenOf, startDuel, duelInput, spawnFork, spawnSecretArch, catSpitEvent, addSplat, shadowOn, GH, CLOUD, importWords, addCustomWord, openExam, buy, questEvent, CHAPTERS, curCh, chList, buildTap, renderStats, renderShop, renderQuests, renderMap, renderRelics, renderWords, giveRelic, showRelic, openChest, splats, get S2(){ return S; }, get EXAM(){ return EXAM; }, HK, KATA, vampStrikeTry, vampTarget, bossTap, bossHit, startStun, openTut, songPreview, selectSong, SONGS, heroGhostly, shadowGesture, TWO, PT, opt, plan, get vSlab(){ return vSlab; }, musicStop, snapCharacters, SNAP, TUT2, musicMood, get coins(){ return coins; }, pickups, TR, spawnJunction, startTurn, get activeSet(){ return activeSet; }, TG, tgRef, get CLOUD2(){ return CLOUD; }};
+if (/debug/.test(location.search)) window.__WR = {get TUNE(){ return TUNE; }, PERF, tpJump, buildCharm, CH2, FB, buildCaveMouth, duelFit, FX, fxKind, hitPenalty, lossBadge, sentOn, applyResults, railAway, openChest, mobYaw, airborne, cloudTex18, ISL_DATA, swarmFrame, ICONS, drawIcon, skOpen, SKED, offlineRender, foldLoop, SONGS, MUS_SR, LAYER_MIX, speak, voiceFetch, TR, V, SETS, SKYI, BIOV2:BIOV, get palK(){ return palK; }, get activeSet(){ return activeSet; }, inTunnel, KIT18, TUN, SCN, LOCS, curLoc, advanceLoc, loadKit18, swarmSpawn, vampScare, sceneryGo, VOICE, TRY, BIOV, setBiome, lvProgress, lvAfterRun, chLvl, applyChapterStages, prefetchWorld, startBossLoad, ensureDanceBoss, DW, giveRelic, showRelic, COLL, hint, BITE, catBiteStart, catBiteEnd, laneSwap, spawnSoul, loadCustomFile, idbGet, G, S, scene, camera, renderer, A, get hero(){ return hero; }, startRun, startBoss, setLane, jump, WORDS, plan, goHome, endRun, setArena, resolveRun, slide, stageUp, startDash, spawnObstacle, spawnPickup, coinPattern, activatePup, banner, obstacles, step:(n, d) => { for (let i = 0; i < n; i++) update(d || 1/30); }, get palK(){ return palK; }, get keep(){ return keepAlive ? (keepAlive.paused ? 'paused' : 'playing ' + keepAlive.currentTime.toFixed(2)) : 'none'; }, STAGES, useSword, V, CAT, vampRoadSpawn, catJump, tapT, tapScreen, MUS, renderMusic, musicPlay, slashFx, batsKill, SETS, kitNode, update, chargeSword, screenOf, startDuel, duelInput, spawnFork, spawnSecretArch, catSpitEvent, addSplat, shadowOn, GH, CLOUD, importWords, addCustomWord, openExam, buy, questEvent, CHAPTERS, curCh, chList, buildTap, renderStats, renderShop, renderQuests, renderMap, renderRelics, renderWords, giveRelic, showRelic, openChest, splats, get S2(){ return S; }, get EXAM(){ return EXAM; }, HK, KATA, vampStrikeTry, vampTarget, bossTap, bossHit, startStun, openTut, songPreview, selectSong, SONGS, heroGhostly, shadowGesture, TWO, PT, opt, plan, get vSlab(){ return vSlab; }, musicStop, snapCharacters, SNAP, TUT2, musicMood, get coins(){ return coins; }, pickups, TR, spawnJunction, startTurn, get activeSet(){ return activeSet; }, TG, tgRef, get CLOUD2(){ return CLOUD; }};
 bindMeta(); bindV12(); bindV17(); bindV18(); bindV19(); goHome();
 requestAnimationFrame(frame);
 if (HAS_GLB) loadAssets(setProg).then(endBoot).catch(e => { console.error('assets', e); A.ok = false; endBoot(); });
