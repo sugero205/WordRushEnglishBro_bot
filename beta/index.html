@@ -999,6 +999,15 @@ label.btn{cursor:pointer}
 #perf{position:absolute;left:8px;right:8px;bottom:92px;z-index:9;font:700 10.5px/1.35 ui-monospace,Menlo,monospace;color:#fff;background:rgba(20,10,40,.8);border:2px solid rgba(255,255,255,.25);border-radius:10px;padding:6px 8px;pointer-events:none;white-space:pre-wrap;max-height:30vh;overflow:hidden}
 #perf b{color:#ffc93a}
 @media (prefers-reduced-motion:reduce){#qcard,#toast,.slot.enter,#banner.show .bn-in,.pill.bump,#lines{animation:none}.slot,.btn{transition:none}}
+/* v21.1 tutorial: the figure always fits the stage height (was a square taller than the stage → heads cut) */
+.ts-fig{bottom:0;height:calc(100% - 8px);width:auto;aspect-ratio:1/1}
+/* v21.1 dash: soft warm edge glow instead of the conic speed rays */
+#lines{inset:0;background:radial-gradient(ellipse 80% 70% at 50% 46%,rgba(255,150,70,0) 52%,rgba(255,140,60,.16) 78%,rgba(255,96,40,.36) 100%);-webkit-mask:none;mask:none;animation:none!important}
+#lines.on{opacity:1;animation:dashEdge 1.1s ease-in-out infinite alternate!important}
+@keyframes dashEdge{from{filter:brightness(.85)}to{filter:brightness(1.15)}}
+#scareCut{position:absolute;inset:0;z-index:40;pointer-events:none;background:#000;opacity:0}
+.scv .tag3d{opacity:0!important;transition:opacity .3s}
+body.scv-face #hud,body.scv-face #rail,body.scv-face #pups,body.scv-face #tags,body.scv-face #flyLayer,body.scv-face #toast,body.scv-face #hint,body.scv-face #btnSword,body.scv-face #btnShadow,body.scv-face #combo{visibility:hidden!important}
 </style>
 
 <div id="app" lang="ru">
@@ -1560,6 +1569,8 @@ const TIER = ['Новая','Бронза I','Бронза II','Серебро I'
 const INTERVAL_DAYS = [0,1,3,7,14,30];
 const DAY = 86400000;
 const LANES = [-2.2, 0, 2.2];
+/* v21.1 feature switches. shadow: «Мир теней» (tap the ghost bottom-left → ghost mode, traps harmless, reward ×2) — removed by the developer, code kept; set true to bring it back (GAME_RULES → «Убрано»). */
+const FEAT = {shadow:false};
 const BETA = /\/beta\//.test(location.pathname) || /[?&]beta\b/.test(location.search);
 const KEY = BETA ? 'wordrush-forest-v1-beta' : 'wordrush-forest-v1';
 
@@ -1633,7 +1644,7 @@ installCustom();
 const curCh = () => CHAPTERS.find(c => c.id === S.chapter) || CHAPTERS[0];
 const chIds = ch => (CH_WORDS[(ch || curCh()).id] || []).filter(id => W[id] && (W[id].lv || 0) <= chLvl(ch || curCh()));
 const chList = ch => chIds(ch).map(id => W[id]);
-const chUnlocked = ch => !ch.after || !!S.exam[ch.after];
+const chUnlocked = ch => BETA || !ch.after || !!S.exam[ch.after]; /* v21.1: in the beta every chapter is open for testing */
 const hardMul = () => (S.hard ? 1.15 * ((typeof G !== 'undefined' && G.hardBoost) || 1) : 1) * lvSpeed();
 
 /* ---------- saving: local copy + private cloud copy for this viewer + file / code export ---------- */
@@ -1854,7 +1865,7 @@ function renderShop(){
     return '<div class="shop-it">' + sw + '<b>' + esc(it.name) + '</b><button class="btn btn-small' + (eq ? ' on' : '') + '" data-buy="' + cat + ':' + it.id + '"' + (eq ? ' disabled' : '') + '>' + (eq ? 'Надето' : own ? 'Надеть' : it.price) + '</button></div>';
   };
   let h = SHOP_TAB === 'skins' ? skinCards() : SHOP_TAB === 'gear' ? '<h3>Мечи</h3>' + SHOP.sword.map(it => row('sword', it)).join('') + '<h3>Взмахи</h3>' + SHOP.trail.map(it => row('trail', it)).join('') : '<h3>Улучшения</h3>';
-  if (SHOP_TAB === 'up') h += SHOP.up.map(it => { const lv = S.up[it.id] || 0, max = lv >= it.prices.length; return '<div class="shop-it"><i class="sw up">' + lv + '/' + it.prices.length + '</i><b>' + esc(it.name) + '<small>' + esc(it.desc) + '</small></b><button class="btn btn-small" data-buy="up:' + it.id + '"' + (max ? ' disabled' : '') + '>' + (max ? 'Максимум' : it.prices[lv]) + '</button></div>'; }).join('');
+  if (SHOP_TAB === 'up') h += SHOP.up.filter(it => it.id !== 'shadow' || FEAT.shadow).map(it => { const lv = S.up[it.id] || 0, max = lv >= it.prices.length; return '<div class="shop-it"><i class="sw up">' + lv + '/' + it.prices.length + '</i><b>' + esc(it.name) + '<small>' + esc(it.desc) + '</small></b><button class="btn btn-small" data-buy="up:' + it.id + '"' + (max ? ' disabled' : '') + '>' + (max ? 'Максимум' : it.prices[lv]) + '</button></div>'; }).join('');
   const P = SHOP.potion; if (SHOP_TAB === 'up') h += '<h3>Зелья</h3><div class="shop-it"><i class="sw up">' + S.potions + '</i><b>' + esc(P.name) + '<small>' + esc(P.desc) + '</small></b><button class="btn btn-small" data-buy="potion:heart">' + P.price + '</button></div>';
   $('#shopList').innerHTML = h;
 }
@@ -2061,7 +2072,7 @@ function chapterStats(){
   chList().forEach(w => { const s = S.words[w.id]; if (s.seen) { seen++; if (s.box >= 4) long++; if (s.box >= 2) b2++; if (isDue(w.id)) due++; } });
   return {seen, long, b2, due, pct: b2 / Math.max(1, chList().length)};
 }
-function bossOpen(){ const st = chapterStats(), n = chList().length; return n >= 4 && (S.bossUnlocked || st.seen >= n); }
+function bossOpen(){ const st = chapterStats(), n = chList().length; return n >= 4 && (BETA || S.bossUnlocked || st.seen >= n); }
 
 /* ================= AUDIO ================= */
 let AC = null;
@@ -2602,6 +2613,7 @@ function perfWarmGroup(){
     PERF_WARM.push(curvify(new T.MeshBasicMaterial({map:tx, alphaTest:0.42, side:T.DoubleSide, transparent:false})));
   }
   PERF_WARM.forEach(m => g.add(new T.Mesh(geo, m)));
+  (window.DFX_MATS || []).forEach(m => g.add(new T.Mesh(geo, m)));
   const seen = new Set();
   for (const k in KIT18.n) KIT18.n[k].traverse(o => { if (o.isMesh && o.material && !seen.has(o.material)) { seen.add(o.material); const m = new T.Mesh(o.geometry, o.material); m.scale.setScalar(0.0001); g.add(m); } });
   g.position.set(0, -40, -20); return g;
@@ -2652,6 +2664,24 @@ function canvasTex(w, h, draw){ const c = document.createElement('canvas'); c.wi
 function rr(x, a, b, w, h, r){ x.beginPath(); x.moveTo(a + r, b); x.lineTo(a + w - r, b); x.quadraticCurveTo(a + w, b, a + w, b + r); x.lineTo(a + w, b + h - r); x.quadraticCurveTo(a + w, b + h, a + w - r, b + h); x.lineTo(a + r, b + h); x.quadraticCurveTo(a, b + h, a, b + h - r); x.lineTo(a, b + r); x.quadraticCurveTo(a, b, a + r, b); x.closePath(); }
 
 /* ================= ASSETS (GLB) ================= */
+/* v21.1 bat: one eye triangle and the backs of the wings sampled the wrong part of the shared atlas (a yellow triangle on the eye,
+   rainbow wings from behind). Those faces get the flat colour of the nearest correct face. Applies only to this exact mesh (498 faces). */
+const BAT_BAD_FACES = [10, 12, 15, 24, 43, 45, 49, 51, 52, 55, 67, 82, 86, 89, 90, 92, 94, 95, 96, 97, 105, 111, 142, 180, 282, 284, 297, 298, 299, 300, 341, 452, 474, 477, 492, 494];
+function fixBatUV(node){
+  if (!node) return;
+  node.traverse(m => {
+    if (!m.isMesh || !m.geometry.index || m.geometry.index.count !== 1494 || m.userData.batUV) return;
+    const old = m.geometry, g = old.toNonIndexed(), uv = g.attributes.uv, pos = g.attributes.position, n = pos.count / 3, bad = new Set(BAT_BAD_FACES), C = [];
+    for (let i = 0; i < n; i++) C.push(new T.Vector3().fromBufferAttribute(pos, 3 * i).add(new T.Vector3().fromBufferAttribute(pos, 3 * i + 1)).add(new T.Vector3().fromBufferAttribute(pos, 3 * i + 2)).multiplyScalar(1 / 3));
+    bad.forEach(t => {
+      const at = t === 494 ? C[t].clone().setX(-C[t].x) : C[t]; /* the eye copies its mirror twin on the other eye */
+      let best = -1, bd = 1e9; for (let i = 0; i < n; i++) { if (bad.has(i)) continue; const d = C[i].distanceToSquared(at); if (d < bd) { bd = d; best = i; } }
+      if (best < 0) return; let u = 0, v = 0; for (let k = 0; k < 3; k++) { u += uv.getX(3 * best + k) / 3; v += uv.getY(3 * best + k) / 3; }
+      for (let k = 0; k < 3; k++) uv.setXY(3 * t + k, u, v);
+    });
+    uv.needsUpdate = true; m.geometry = g; m.userData.batUV = true; old.dispose();
+  });
+}
 const A = {ok:false, heroGL:null, wolfGL:null, vampGL:null, catGL:null, wba:{}, nat:{}, props:{}, enemy:{}};
 const HAS_GLB = !!(T.GLTFLoader && T.SkeletonUtils);
 const TOON = true;
@@ -2725,6 +2755,7 @@ async function loadAssets(setProgress){
   indexNodes(got.wba.scene, A.wba); indexNodes(got.props.scene, A.props);
   [A.wba, A.props].forEach(set => Object.keys(set).forEach(k => prepNode(set[k])));
   prepNode(got.wolf.scene); prepNode(got.hero3.scene); prepNode(got.vamp3.scene); prepNode(got.cat4.scene);
+  try { fixBatUV(A.wba.bat); } catch(e) { console.error('batuv', e); }
   const defs = {mummy:[1.7,0], skeleton:[1.7,0], zombie:[1.75,0], witchcat:[1.45,0], jack:[1.25,0], ghost1:[1.5,0.35], ghost2:[1.5,0.35], bat:[0.85,1.05]};
   Object.keys(defs).forEach(k => { const n = A.wba[k]; if (!n) throw new Error('model ' + k); const s = sizeOf(n); A.enemy[k] = {node:n, s:defs[k][0] / s.y, fl:defs[k][1], h:defs[k][0]}; });
   Object.keys(A.enemy).forEach(k => addOutlines(A.enemy[k].node)); addOutlines(got.wolf.scene); addOutlines(got.hero3.scene); addOutlines(got.vamp3.scene); addOutlines(got.cat4.scene); addOutlines(A.wba.plant); addOutlines(A.wba.witch);
@@ -3743,7 +3774,7 @@ function animHeroGLB(h, sdt, dt, playing){
   }
   h.mixer.update(G.mode === 'home' || G.mode === 'results' ? dt : sdt);
   const lift = HERO_LIFT[h.curName] || 0; h.yo += (lift - h.yo) * Math.min(1, dt * 10); h.model.position.y = h.yo;
-  const f = 0.9 + Math.random() * 0.2; h.light.intensity = (0.7 + (G.sword >= 1 ? 0.6 : 0) + (G.combo >= 5 ? 0.4 : 0) + (G.dashT > 0 ? 1.0 : 0)) * f;
+  const f = 0.9 + Math.random() * 0.2; h.light.intensity = (0.7 + (G.sword >= 1 ? 0.6 : 0) + (G.combo >= 5 ? 0.4 : 0) + (G.dashT > 0 ? 0.35 : 0)) * f;
 }
 /* ---- GLB enemies ---- */
 const WALK_POOL = ['mummy', 'skeleton', 'zombie', 'witchcat', 'jack'], FLOAT_POOL = ['ghost1', 'ghost2', 'bat'];
@@ -3868,12 +3899,17 @@ function makeOrb(text){
 
 /* particles */
 const parts = []; const partGeo = new T.TetrahedronGeometry(0.16, 0);
+const SPARK = {geo:null, tex:null, m:{}};
+function sparkMat(color){
+  if (!SPARK.tex) { SPARK.geo = new T.PlaneGeometry(0.42, 0.42); SPARK.tex = canvasTex(64, 64, (x, w) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,.85)'); g.addColorStop(0.65, 'rgba(255,255,255,.25)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); }); }
+  return SPARK.m[color] || (SPARK.m[color] = new T.MeshBasicMaterial({map:SPARK.tex, color, transparent:true, depthWrite:false}));
+}
 function burst(x, y, z, color, n, spd){
-  const m = mat(color, {basic:true});
+  const soft = G.dashT > 0, m = soft ? sparkMat(color) : mat(color, {basic:true});
   for (let i = 0; i < n; i++) {
     let p = parts.find(q => !q.alive);
     if (!p) { if (parts.length > 160) break; p = {mesh:new T.Mesh(partGeo, m), v:new T.Vector3(), life:0, alive:false}; scene.add(p.mesh); parts.push(p); }
-    p.mesh.material = m; p.alive = true; p.life = 0.45 + Math.random() * 0.4; p.mesh.visible = true; p.mesh.position.set(x, y, z);
+    p.mesh.material = m; p.mesh.geometry = soft ? SPARK.geo : partGeo; p.soft = soft; p.alive = true; p.life = 0.45 + Math.random() * 0.4; p.mesh.visible = true; p.mesh.position.set(x, y, z);
     p.v.set((Math.random() - .5) * 2, Math.random() * 1.2 + .4, (Math.random() - .5) * 2).multiplyScalar(spd || 6); p.mesh.scale.setScalar(1);
   }
 }
@@ -3881,7 +3917,7 @@ function updateParts(sdt){
   for (const p of parts) {
     if (!p.alive) continue; p.life -= sdt;
     if (p.life <= 0) { p.alive = false; p.mesh.visible = false; continue; }
-    p.v.y -= 16 * sdt; p.mesh.position.addScaledVector(p.v, sdt); p.mesh.rotation.x += sdt * 8; p.mesh.rotation.y += sdt * 6; p.mesh.scale.setScalar(Math.min(1, p.life * 2.2));
+    p.v.y -= (p.soft ? 7 : 16) * sdt; p.mesh.position.addScaledVector(p.v, sdt); if (p.soft) p.mesh.quaternion.copy(camera.quaternion); else { p.mesh.rotation.x += sdt * 8; p.mesh.rotation.y += sdt * 6; } p.mesh.scale.setScalar(Math.min(1, p.life * 2.2));
   }
 }
 
@@ -5182,6 +5218,30 @@ function buildTurnKit(){
   K.pathM = curvify(new T.MeshPhongMaterial({map:pt, shininess:0, specular:0x000000, alphaTest:0.5}));
   K.groundG = new T.PlaneGeometry(330, 330, 66, 66); K.groundG.rotateX(-Math.PI / 2);
   K.roadG = new T.PlaneGeometry(6.6, ROAD_L, 1, 72); K.roadG.rotateX(-Math.PI / 2); K.roadG.rotateY(Math.PI / 2);
+  /* v21.1 crossing plaza: concentric rings of the same stones with a curb ring; the roads run in under it, so their cut ends and teeth never show */
+  const PZ_R = 4.9, PZ_PX = 512, k = PZ_PX / (PZ_R * 2), C0 = PZ_PX / 2;
+  const plT = canvasTex(PZ_PX, PZ_PX, (x, w) => {
+    const tones = ['#e9d8bb','#e2cdaa','#ecdcc3','#dcc39f','#e6d2b2'], curb = ['#d2b994','#cbb08a','#d8c09c'];
+    x.fillStyle = '#b79a77'; x.beginPath(); x.arc(C0, C0, PZ_R * k - 1, 0, 6.2832); x.fill();
+    const stone = (a, r, tw, rh, col, hi) => {
+      x.save(); x.translate(C0, C0); x.rotate(a); x.translate(0, -r);
+      x.fillStyle = col; rr(x, -tw / 2, -rh / 2, tw, rh, Math.min(9, rh * 0.3)); x.fill();
+      if (hi) { x.fillStyle = 'rgba(255,255,255,.30)'; rr(x, -tw / 2 + 4, -rh / 2 + 2, tw - 8, 5, 3); x.fill(); x.fillStyle = 'rgba(120,90,60,.16)'; rr(x, -tw / 2 + 3, rh / 2 - 6, tw - 6, 4, 2); x.fill(); }
+      x.restore();
+    };
+    /* centre: a four-point compass star in a round stone */
+    x.fillStyle = '#ecdcc3'; x.beginPath(); x.arc(C0, C0, 0.62 * k, 0, 6.2832); x.fill();
+    x.fillStyle = '#d6bb93'; x.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr0 = (i % 2 ? 0.16 : 0.5) * k; x.lineTo(C0 + Math.sin(a) * rr0, C0 - Math.cos(a) * rr0); } x.closePath(); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.35)'; x.beginPath(); x.arc(C0 - 0.18 * k, C0 - 0.2 * k, 0.12 * k, 0, 6.2832); x.fill();
+    const rings = [[1.2, 0.78], [2.1, 0.8], [3.0, 0.8], [3.9, 0.8]];
+    rings.forEach(([r, h], ri) => { const n = Math.round(6.2832 * r / 1.05), ph = ri * 0.37; for (let i = 0; i < n; i++) { const a = ph + i * 6.2832 / n; stone(a, r * k, 6.2832 * r * k / n - 6, h * k - 7, tones[(i * 7 + ri * 3) % tones.length], true); } });
+    const rc = PZ_R - 0.32, nc = Math.round(6.2832 * rc / 0.62);
+    for (let i = 0; i < nc; i++) stone(i * 6.2832 / nc, rc * k, 6.2832 * rc * k / nc - 4, 0.5 * k, curb[i % 3], false);
+  });
+  plT.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  K.plazaM = curvify(new T.MeshPhongMaterial({map:plT, shininess:0, specular:0x000000, alphaTest:0.5}));
+  K.plazaM.color = K.pathM.color; /* same tint as the roads, follows the palette */
+  K.plazaG = new T.PlaneGeometry(PZ_R * 2, PZ_R * 2, 10, 10); K.plazaG.rotateX(-Math.PI / 2);
   /* far wall: low cliff with crystals so the old road beyond is hidden */
   const wb = KB();
   wb.add(box(150, 4.4, 1.8, 60, 1, 1), [0x4a3a5e, 0x7a6a92], [0, 2.2, 0]);
@@ -5231,6 +5291,7 @@ function makeJunction0(kind, tunnelSide, cornerSide){
   const ground = new T.Mesh(K.groundG, K.grassM); ground.position.y = -0.03; g.add(ground);
   const sides = kind === 'fork' ? [-1, 1] : [cornerSide];
   sides.forEach(s => { const r = new T.Mesh(K.roadG, K.pathM); r.position.set(s * (3.3 + ROAD_L / 2), 0.026, 0); g.add(r); });
+  if (K.plazaG) { const pz = new T.Mesh(K.plazaG, K.plazaM); pz.position.y = 0.034; g.add(pz); }
   const w = new T.Mesh(K.wall.geometry, KIT_MAT); w.position.set(0, 0, -5.6); g.add(w);
   if (kind === 'fork') {
     const wallArt = !!(ASSET.tex['forkwall.webp'] && ASSET.tex['forkwall.webp'].wrOk && TUNE.fork.wall);
@@ -5537,7 +5598,7 @@ const ISL_FOR_PAL = {dusk:'candy', sweet:'candy', candy:'candy', meadow:'candy',
 const SKYI = {list:[], mats:{}, set:'candy', want:'candy'};
 function islMat(set){
   if (SKYI.mats[set]) return SKYI.mats[set];
-  const m = new T.MeshBasicMaterial({map:assetTex('isl_' + set + '.webp'), transparent:true, alphaTest:0.06, depthWrite:false, fog:false, side:T.DoubleSide});
+  const m = new T.MeshBasicMaterial({map:assetTex('isl_' + set + '_d.webp'), transparent:true, alphaTest:0.06, depthWrite:false, fog:false, side:T.DoubleSide});
   return (SKYI.mats[set] = m);
 }
 function islPick(it){
@@ -5689,8 +5750,9 @@ function setPano(k){
   let m = BIOV.pano[k];
   if (!m) {
     const asp = BIO.pano[k], Wd = asp > 4 ? 230 : 150, Hd = Wd / asp;
-    const mt = new T.MeshBasicMaterial({map:assetTex('pano_' + k + '.webp'), transparent:true, depthWrite:false, fog:false});
+    const mt = new T.MeshBasicMaterial({map:assetTex('pano_' + k + '_d.webp'), transparent:true, depthWrite:false, fog:false});
     m = new T.Mesh(new T.PlaneGeometry(Wd, Hd), mt); m.position.set(0, -13.5 + Hd / 2, -138); m.renderOrder = -0.5; scene.add(m); BIOV.pano[k] = m;
+    if (PANO_HAZE[k]) panoHaze(k, m);
   }
   m.visible = true;
 }
@@ -6353,7 +6415,7 @@ function postHero17(sdt, dt){ postHeroBite(sdt); if (!CHARM.built && hero && her
 
 SONGS.push(CUSTOM_SONG);
 function mobOk(){ const b = BIOV.cur; return !!(b && BIO.bio[b] && BIO.bio[b].some(x => x.k === 'mob') && bioTex(b).wrOk); }
-function prefetchWorld(){ const w = CH_WORLD[curCh().id]; if (!w) return; const seen = {}; w.stages.forEach(st => { if (st.bio && !seen[st.bio]) { seen[st.bio] = 1; texWarm(bioTex(st.bio)); } if (st.pano && !seen['p' + st.pano]) { seen['p' + st.pano] = 1; texWarm(assetTex('pano_' + st.pano + '.webp')); } }); }
+function prefetchWorld(){ const w = CH_WORLD[curCh().id]; if (!w) return; const seen = {}; w.stages.forEach(st => { if (st.bio && !seen[st.bio]) { seen[st.bio] = 1; texWarm(bioTex(st.bio)); } if (st.pano && !seen['p' + st.pano]) { seen['p' + st.pano] = 1; texWarm(assetTex('pano_' + st.pano + '_d.webp')); } }); }
 async function startBossLoad(){ const ch = curCh().id; if (A.ok && DBOSS[ch] && !A.dboss[DBOSS[ch].model]) { toast('Босс просыпается…', DBOSS[ch].name, 'boss'); try { await ensureDanceBoss(ch); } catch(e) { console.error('boss load', e); } } startBoss(); }
 function renderSongs(){
   renderSongs0();
@@ -6366,7 +6428,7 @@ function bindV17(){
   migrateRelics(); renderRelicBadge();
   $('#rlGrid').addEventListener('click', e => { const b = e.target.closest('[data-rl]'); if (b) openCard(b.dataset.rl); });
   if (S.relicMigr) { const n = S.relicMigr; S.relicMigr = 0; save(); setTimeout(() => toast('Новая коллекция!', 'Старые реликвии (' + n + ') обменяны на ' + n * 120 + ' конфет', 'good'), 1200); }
-  ['beast1.png', 'beast2.png', 'forkwall.webp', 'forkboss.webp', 'relics.webp', 'isl_candy.webp'].forEach(assetTex);
+  ['beast1.png', 'beast2.png', 'forkwall.webp', 'forkboss_d.webp', 'relics.webp', 'isl_candy_d.webp'].forEach(assetTex);
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac'; inp.hidden = true; inp.id = 'songFile'; document.body.appendChild(inp);
   inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; inp.value = ''; if (f) loadCustomFile(f); });
   $('#songList').addEventListener('click', e => {
@@ -6400,7 +6462,7 @@ function optDefaults(){
   if ((S.optV || 0) < 3) { S.song = 'lofi'; S.optV = 3; }
 }
 optDefaults();
-const opt = k => !S.opt || S.opt[k] !== false;
+const opt = k => (k !== 'shadow' || FEAT.shadow) && (!S.opt || S.opt[k] !== false);
 S.perfDiag = false; /* the stutter overlay never starts on by itself */
 LINES.vampRoad = [['I see you…'], ['Run, run…'], ['Sweet candies…']];
 LINES.bossStun = [['My head…'], ['Not the sword!']];
@@ -6427,7 +6489,7 @@ function songPreview(id){
 }
 function renderOpts(){
   const el = $('#optList'); if (!el) return;
-  el.innerHTML = OPTS.map(o => '<div class="set-row"><span>' + esc(o.name) + (o.sub ? '<small class="set-sub">' + esc(o.sub) + '</small>' : '') + '</span><button class="toggle" data-opt="' + o.k + '" aria-pressed="' + opt(o.k) + '">' + (opt(o.k) ? 'Вкл' : 'Выкл') + '</button></div>').join('');
+  el.innerHTML = OPTS.filter(o => o.k !== 'shadow' || FEAT.shadow).map(o => '<div class="set-row"><span>' + esc(o.name) + (o.sub ? '<small class="set-sub">' + esc(o.sub) + '</small>' : '') + '</span><button class="toggle" data-opt="' + o.k + '" aria-pressed="' + opt(o.k) + '">' + (opt(o.k) ? 'Вкл' : 'Выкл') + '</button></div>').join('');
   const calm = Object.keys(OPT_CALM).every(k => S.opt[k] === OPT_CALM[k]) && Object.keys(OPT_DEF).every(k => k in OPT_CALM || S.opt[k]), all = Object.keys(OPT_DEF).every(k => S.opt[k]);
   $$('#optPreset button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === 'all' ? all : calm)));
 }
@@ -6441,41 +6503,68 @@ function bindV12(){
 }
 
 /* ---------- v16 tutorial: motion-design cards with real in-game renders (silhouette → reveal) ---------- */
-const SNAP = {done:false, img:{}};
-function snapCharacters(){
-  if (SNAP.done || !A.ok) return; SNAP.done = true;
-  const S0 = 360, rt = new T.WebGLRenderTarget(S0, S0), sc = new T.Scene(), cam = new T.PerspectiveCamera(26, 1, 0.1, 200);
+const SNAP = {done:false, img:{}, boss:null, bossWait:false};
+/* v21.1: every character is rendered with a loose framing, then cropped to its real pixels (alpha) and fitted into the card,
+   so heads and tails are never cut whatever the pose or the model's bone layout. */
+function snapCharacters(only){
+  if (!A.ok) return; if (!only) { if (SNAP.done) return; SNAP.done = true; }
+  const S0 = 640, OUT = 360, rt = new T.WebGLRenderTarget(S0, S0), sc = new T.Scene(), cam = new T.PerspectiveCamera(26, 1, 0.1, 400);
   sc.add(new T.HemisphereLight(0xfff4ec, 0x6a5a9a, 1.05)); const dl = new T.DirectionalLight(0xffffff, 0.8); dl.position.set(3, 6, 7); sc.add(dl);
   const prevC = new T.Color(); renderer.getClearColor(prevC); const prevA = renderer.getClearAlpha(), cu = curveU.value, asp = ASP_U.value, ou = OUT_U.value;
   curveU.value = 0; ASP_U.value = 1; OUT_U.value = 0.009;
-  const cv = document.createElement('canvas'); cv.width = cv.height = S0; const cx = cv.getContext('2d'), px = new Uint8Array(S0 * S0 * 4);
-  const shot = (obj, rotY, fit) => {
-    const holder = new T.Group(); holder.add(obj); holder.rotation.y = rotY; sc.add(holder); holder.updateMatrixWorld(true);
-    let bb = new T.Box3(), nb = 0; holder.traverse(o => { if (o.isBone) { bb.expandByPoint(o.getWorldPosition(new T.Vector3())); nb++; } });
-    if (nb < 3) bb = new T.Box3().setFromObject(holder); else { const s0 = bb.getSize(new T.Vector3()), m = Math.max(s0.x, s0.y, s0.z); bb.expandByVector(new T.Vector3(m * 0.16, m * 0.1, m * 0.16)); }
-    const c = bb.getCenter(new T.Vector3()), sz = bb.getSize(new T.Vector3());
-    const h = Math.max(sz.y, Math.max(sz.x, sz.z) * 0.95) * (fit || 1), d = h / 2 / Math.tan(cam.fov * Math.PI / 360) * 1.16;
+  const cv = document.createElement('canvas'); cv.width = cv.height = OUT; const cx = cv.getContext('2d');
+  const raw = document.createElement('canvas'); raw.width = raw.height = S0; const rx = raw.getContext('2d'), px = new Uint8Array(S0 * S0 * 4);
+  const render = (c, h) => {
+    const d = h / 2 / Math.tan(cam.fov * Math.PI / 360);
     cam.position.set(c.x + d * 0.16, c.y + h * 0.06, c.z + d); cam.lookAt(c); cam.updateMatrixWorld();
     renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
-    renderer.readRenderTargetPixels(rt, 0, 0, S0, S0, px); sc.remove(holder);
-    const img = cx.createImageData(S0, S0); for (let y = 0; y < S0; y++) img.data.set(px.subarray((S0 - 1 - y) * S0 * 4, (S0 - y) * S0 * 4), y * S0 * 4);
-    cx.putImageData(img, 0, 0); return cv.toDataURL('image/png');
+    renderer.readRenderTargetPixels(rt, 0, 0, S0, S0, px);
+    let x0 = S0, y0 = S0, x1 = -1, y1 = -1;
+    for (let y = 0; y < S0; y++) { const r = y * S0 * 4; for (let x = 0; x < S0; x++) if (px[r + x * 4 + 3] > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+    return x1 < 0 ? null : {x0, y0, x1, y1};
+  };
+  const shot = (obj, rotY) => {
+    const holder = new T.Group(); holder.add(obj); holder.rotation.y = rotY; sc.add(holder); holder.updateMatrixWorld(true);
+    const bb = new T.Box3().setFromObject(holder); holder.traverse(o => { if (o.isBone) bb.expandByPoint(o.getWorldPosition(new T.Vector3())); });
+    const c = bb.getCenter(new T.Vector3()), sz = bb.getSize(new T.Vector3());
+    let h = Math.max(sz.x, sz.y, sz.z, 0.1) * 1.5, b = null;
+    for (let k = 0; k < 4; k++) { b = render(c, h); if (!b) break; if (b.x0 > 2 && b.y0 > 2 && b.x1 < S0 - 3 && b.y1 < S0 - 3) break; h *= 1.7; }
+    sc.remove(holder); if (!b) return null;
+    const img = rx.createImageData(S0, S0); for (let y = 0; y < S0; y++) img.data.set(px.subarray((S0 - 1 - y) * S0 * 4, (S0 - y) * S0 * 4), y * S0 * 4);
+    rx.putImageData(img, 0, 0);
+    const bw = b.x1 - b.x0 + 1, bh = b.y1 - b.y0 + 1, top = S0 - 1 - b.y1, pad = OUT * 0.05, k = Math.min((OUT - 2 * pad) / bw, (OUT - 1.6 * pad) / bh);
+    cx.clearRect(0, 0, OUT, OUT); cx.imageSmoothingQuality = 'high';
+    cx.drawImage(raw, b.x0, top, bw, bh, (OUT - bw * k) / 2, OUT - 0.6 * pad - bh * k, bw * k, bh * k);
+    return cv.toDataURL('image/png');
   };
   const posed = (src, clips, name, t) => { const o = T.SkeletonUtils.clone(src); const clip = clips && clips.find(c => c.name === name); if (clip) { const mx = new T.AnimationMixer(o); mx.clipAction(clip).play(); mx.update(t); } return o; };
+  const bossShot = () => { const bd = DBOSS[curCh().id] || DBOSS.forest, gl = A.dboss[bd.model]; if (!gl) return; SNAP.img.boss = shot(posed(gl.scene, gl.clips, 'Dance', 0.55), -0.3); SNAP.boss = bd.model; };
   try {
-    if (A.wolfGL) { const w = posed(A.wolfGL.scene, A.wolfGL.animations, 'Walk', 0.35); w.scale.setScalar(1.3); SNAP.img.wolf = shot(w, -0.5); }
-    if (A.vampGL) SNAP.img.vamp = shot(posed(A.vampGL.scene, A.vampGL.animations, 'Cast', 0.7), Math.PI / 2 - 0.45);
-    if (A.catGL) { const c = posed(A.catGL.scene, A.catGL.animations, 'Bite', 1.1); c.position.y = 0.5; SNAP.img.cat = shot(c, -0.55); }
-    if (A.wba && A.wba.witch) SNAP.img.boss = shot(A.wba.witch.clone(), -0.35);
-    if (A.heroGL) {
-      const clips = A.heroGL.animations.slice(); if (hero && hero.act && hero.act.Spin) clips.push(hero.act.Spin.getClip());
-      SNAP.img.hero = shot(posed(A.heroGL.scene, clips, 'Spin', 0.08), -0.3);
-      const gh = posed(A.heroGL.scene, A.heroGL.animations, 'Idle', 0.4);
-      gh.traverse(o => { if (!o.isMesh) return; if (isSwordPart(o)) return; if (o.userData.isOutline) { o.material = o.isSkinnedMesh ? GHOST_RIM_K : GHOST_RIM_S; return; } if (/face/i.test(o.name || '')) { o.visible = false; return; } o.material = o.isSkinnedMesh ? HERO_GHOST : HERO_GHOST_S; });
-      SNAP.img.ghost = shot(gh, -0.3);
+    if (only === 'boss') bossShot();
+    else {
+      if (A.wolfGL) { const w = posed(A.wolfGL.scene, A.wolfGL.animations, 'Walk', 0.35); SNAP.img.wolf = shot(w, -0.5); }
+      if (A.vampGL) SNAP.img.vamp = shot(posed(A.vampGL.scene, A.vampGL.animations, 'Cast', 0.7), Math.PI / 2 - 0.45);
+      if (A.catGL) SNAP.img.cat = shot(posed(A.catGL.scene, A.catGL.animations, 'Bite', 1.1), -0.55);
+      bossShot();
+      if (A.heroGL) {
+        const clips = A.heroGL.animations.slice(); if (hero && hero.act && hero.act.Spin) clips.push(hero.act.Spin.getClip());
+        SNAP.img.hero = shot(posed(A.heroGL.scene, clips, 'Spin', 0.08), -0.3);
+        if (FEAT.shadow) {
+          const gh = posed(A.heroGL.scene, A.heroGL.animations, 'Idle', 0.4);
+          gh.traverse(o => { if (!o.isMesh) return; if (isSwordPart(o)) return; if (o.userData.isOutline) { o.material = o.isSkinnedMesh ? GHOST_RIM_K : GHOST_RIM_S; return; } if (/face/i.test(o.name || '')) { o.visible = false; return; } o.material = o.isSkinnedMesh ? HERO_GHOST : HERO_GHOST_S; });
+          SNAP.img.ghost = shot(gh, -0.3);
+        }
+      }
     }
   } catch(e) { console.error('snap', e); }
   renderer.setRenderTarget(null); renderer.setClearColor(prevC, prevA); curveU.value = cu; ASP_U.value = asp; OUT_U.value = ou; rt.dispose();
+}
+/* the boss card shows the dancing boss of the current chapter; its model is loaded on demand */
+function tutBoss(){
+  const bd = DBOSS[curCh().id] || DBOSS.forest; if (!A.ok || SNAP.boss === bd.model || SNAP.bossWait) return;
+  if (A.dboss[bd.model]) { snapCharacters('boss'); return; }
+  SNAP.bossWait = true; delete SNAP.img.boss;
+  ensureDanceBoss(DBOSS[curCh().id] ? curCh().id : 'forest').then(() => { SNAP.bossWait = false; snapCharacters('boss'); if (G.mode === 'tut' && TUT2[tut.i] && TUT2[tut.i].who === 'boss') renderTut(); }).catch(e => { SNAP.bossWait = false; console.error('boss', e); });
 }
 const TUT2 = [
   {k:'Правила', c:'#ffc93a', t:'Слова стали монстрами', d:'Перед забегом — <b>10 карточек</b> и быстрая проверка. На тропе волки несут переводы: <b>встань на полосу с верным</b>, пока они не добежали.', art:'char', who:'wolf', name:'ВОЛК'},
@@ -6488,6 +6577,7 @@ const TUT2 = [
   {k:'Босс', c:'#ff5a6a', t:'Боссы глав', d:'Открываются, когда изучишь все слова главы. Танцуют и топают волнами — <b>перепрыгивай</b>. Серия верных ответов — босс падает: <b>тапай</b>! Победа над боссом и слова, угаданные в 3 забегах, прокачивают главу: бронза → серебро → золото.', art:'char', who:'boss', name:'БОСС'},
   {k:'Настройки', c:'#5fd6ff', t:'Под себя', d:'Лишнее выключается в <b>Настройках → Игровые элементы</b>. Там же — мелодии, режим ХАРД и это обучение.', art:'settings'}
 ];
+if (!FEAT.shadow) TUT2.splice(TUT2.findIndex(c => c.who === 'ghost'), 1);
 function tutStage(c){
   const im = SNAP.img[c.who];
   if (c.art === 'char' && im) return '<div class="ts ts-char"><div class="ts-rays"></div><div class="ts-ring"></div><div class="ts-who">?</div><div class="ts-fig"><img class="ts-sil" src="' + im + '" alt=""><img class="ts-col" src="' + im + '" alt=""></div><span class="ts-name">' + c.name + '</span><i class="ts-spark s1"></i><i class="ts-spark s2"></i><i class="ts-spark s3"></i></div>';
@@ -6495,10 +6585,10 @@ function tutStage(c){
   if (c.art === 'swipe') return '<div class="ts ts-swipe"><div class="ts-rays"></div><div class="ph"><div class="ph-lanes"><i></i><i></i><i></i></div><b class="fg"></b><span class="lb l1">←</span><span class="lb l2">→</span><span class="lb l3">↑</span><span class="lb l4">↓</span></div></div>';
   if (c.art === 'fork') return '<div class="ts ts-fork"><div class="ts-rays"></div><div class="fk-road"></div><div class="fk-wall"></div><div class="fk-arm l"><span>?</span></div><div class="fk-arm r"><span>?</span></div><div class="fk-fog"></div></div>';
   if (c.art === 'two') return '<div class="ts ts-two"><div class="ts-rays"></div>' + (im ? '<img class="tw-ghost" src="' + im + '" alt="">' : '') + '<b class="tw-f a"></b><b class="tw-f b"></b></div>';
-  return '<div class="ts ts-set"><div class="ts-rays"></div><div class="st-panel">' + ['Кот', 'Мыши', 'Тень'].map((n, i) => '<div class="st-row"><span>' + n + '</span><i class="tg t' + i + '"></i></div>').join('') + '<div class="st-row"><span>Мелодия</span><em>Лоу-фай ♪</em></div></div></div>';
+  return '<div class="ts ts-set"><div class="ts-rays"></div><div class="st-panel">' + ['Кот', 'Мыши', 'Вампир'].map((n, i) => '<div class="st-row"><span>' + n + '</span><i class="tg t' + i + '"></i></div>').join('') + '<div class="st-row"><span>Мелодия</span><em>Лоу-фай ♪</em></div></div></div>';
 }
 function renderTut(){
-  if (!SNAP.done) snapCharacters();
+  if (!SNAP.done) snapCharacters(); tutBoss();
   const c = TUT2[tut.i], card = $('#tutCard');
   $('#tutK').textContent = String(tut.i + 1).padStart(2, '0') + ' / ' + String(TUT2.length).padStart(2, '0') + ' · ' + c.k;
   $('#tutDots').innerHTML = TUT2.map((_, i) => '<i class="' + (i < tut.i ? 'done' : i === tut.i ? 'on' : '') + '"></i>').join('');
@@ -7106,12 +7196,13 @@ function updateCamera(dt){
   const k = Math.min(1, dt * (G.mode === 'run' ? TUNE.cam.follow : 3.2));
   camPos.x += (tp[0] - camPos.x) * k; camPos.y += (tp[1] - camPos.y) * k; camPos.z += (tp[2] - camPos.z) * k;
   camLook.x += (tl[0] - camLook.x) * k; camLook.y += (tl[1] - camLook.y) * k; camLook.z += (tl[2] - camLook.z) * k;
-  camera.position.copy(camPos);
+  camera.position.copy(camPos); if (SCV.on) camera.position.add(SCV.camOff);
   if (G.shake > 0.002) { camera.position.x += (Math.random() - .5) * G.shake; camera.position.y += (Math.random() - .5) * G.shake; G.shake *= Math.exp(-dt * 9); }
-  camera.lookAt(camLook);
+  if (SCV.on) scvLook(); else camera.lookAt(camLook);
   skyDome.position.copy(camera.position);
   const pl = G.mode === 'run' || G.mode === 'boss', wantFov = (pl ? runFov + (G.mode === 'run' ? TUNE.cam.fov : 0) : baseFov) + clamp(G.ws, 0, 16) * (pl ? 0.18 : 0.32); fovNow += (wantFov - fovNow) * Math.min(1, dt * 3);
-  if (Math.abs(camera.fov - fovNow) > 0.02) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
+  if (SCV.on && Math.abs(SCV.fov) > 0.01) { camera.fov = fovNow + SCV.fov; camera.updateProjectionMatrix(); }
+  else if (Math.abs(camera.fov - fovNow) > 0.02) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   camera.rotateZ(clamp((hero.g.position.x - (G.mode === 'run' || G.mode === 'boss' ? LANES[G.lane] : 0)) * 0.012, -0.03, 0.03));
 }
 function updateHero(sdt, dt){
@@ -7164,15 +7255,91 @@ function updateHero(sdt, dt){
   heroShadow.position.x = h.g.position.x; heroShadow.scale.setScalar(1 - Math.min(.5, G.heroY * .2));
   bubble.visible = playing && G.shieldT > 0;
   if (bubble.visible) { const s = 1 + Math.sin(G.clock * 6) * 0.04; bubble.position.set(h.g.position.x, G.heroY + 1.0, 0); bubble.scale.set(s, s * 1.06, s); bubble.rotation.y += dt; }
-  if (G.dashT > 0 && playing && (G.clock * 40 | 0) % 2 === 0) burst(h.g.position.x + (Math.random() - .5) * 0.5, 0.5 + G.heroY + Math.random() * 1.3, 0.6, Math.random() < .5 ? 0xff8a3a : 0xffd23a, 1, 1.6);
+  dashFx(dt, playing, h);
+}
+/* ---- v21.1 dash look (replaces the orange tetrahedron shards and the conic screen rays):
+   soft wind streaks rush past, a warm glow sits behind the heroine, a light trail runs on the road under her
+   and round embers drift off her back. One envelope DFX.k fades it all in and out. ---- */
+const DFX = {k:0, built:false, N:34, E:44, st:[], em:[], ei:0, mats:[]};
+window.DFX_MATS = DFX.mats;
+function dfxBuild(){
+  DFX.built = true;
+  const dot = canvasTex(64, 64, (x, w) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.22, 'rgba(255,236,200,.9)'); g.addColorStop(0.55, 'rgba(255,160,80,.3)'); g.addColorStop(1, 'rgba(255,110,40,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); });
+  const line = canvasTex(16, 128, (x, w, hh) => {
+    const g = x.createLinearGradient(0, 0, 0, hh); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.3, 'rgba(255,250,235,1)'); g.addColorStop(1, 'rgba(255,190,120,0)'); x.fillStyle = g; x.fillRect(0, 0, w, hh);
+    x.globalCompositeOperation = 'destination-in'; const s = x.createLinearGradient(0, 0, w, 0); s.addColorStop(0, 'rgba(0,0,0,0)'); s.addColorStop(0.5, 'rgba(0,0,0,1)'); s.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = s; x.fillRect(0, 0, w, hh);
+  });
+  const add = (o) => Object.assign(o, {transparent:true, depthWrite:false, blending:T.AdditiveBlending});
+  /* streaks: one dynamic mesh, every streak = a flat quad + an upright quad, so it reads from the chase camera */
+  const N = DFX.N, pos = new Float32Array(N * 8 * 3), col = new Float32Array(N * 8 * 3), uv = new Float32Array(N * 8 * 2), idx = [];
+  for (let i = 0; i < N; i++) { for (let q = 0; q < 2; q++) { const b = i * 8 + q * 4; uv.set([0, 0, 1, 0, 0, 1, 1, 1], b * 2); idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } DFX.st.push({x:0, y:0, z:99, l:3, w:0.05, v:0, a:0}); }
+  const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(pos, 3)); sg.setAttribute('color', new T.BufferAttribute(col, 3)); sg.setAttribute('uv', new T.BufferAttribute(uv, 2)); sg.setIndex(idx);
+  DFX.sMesh = new T.Mesh(sg, curvify(new T.MeshBasicMaterial(add({map:line, vertexColors:true, side:T.DoubleSide}))));
+  DFX.sMesh.frustumCulled = false; DFX.sMesh.visible = false; DFX.sMesh.renderOrder = 3; scene.add(DFX.sMesh);
+  /* glow behind the heroine (faces the camera) and the light trail on the road */
+  DFX.glow = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial(add({map:dot, color:0xff9a50, opacity:0.9})));
+  DFX.glow.visible = false; DFX.glow.renderOrder = 2; scene.add(DFX.glow);
+  const fg = new T.PlaneGeometry(1, 1, 1, 6); fg.rotateX(-Math.PI / 2);
+  DFX.floor = new T.Mesh(fg, curvify(new T.MeshBasicMaterial(add({map:dot, color:0xff8a3a, opacity:0.55}))));
+  DFX.floor.visible = false; scene.add(DFX.floor);
+  /* embers: round soft points */
+  const E = DFX.E, ep = new Float32Array(E * 3), ec = new Float32Array(E * 3), eg = new T.BufferGeometry();
+  eg.setAttribute('position', new T.BufferAttribute(ep, 3)); eg.setAttribute('color', new T.BufferAttribute(ec, 3));
+  for (let i = 0; i < E; i++) DFX.em.push({x:0, y:-9, z:0, vx:0, vy:0, vz:0, life:0, max:1, c:0});
+  DFX.pts = new T.Points(eg, new T.PointsMaterial(add({map:dot, size:0.2, sizeAttenuation:true, vertexColors:true})));
+  DFX.pts.frustumCulled = false; DFX.pts.visible = false; DFX.pts.renderOrder = 4; scene.add(DFX.pts);
+  DFX.mats.push(DFX.sMesh.material, DFX.glow.material, DFX.floor.material, DFX.pts.material);
+}
+function dfxStreak(s, far){
+  const side = Math.random() < 0.5 ? -1 : 1;
+  s.x = side * (1.5 + Math.random() * 3.8); s.y = 0.25 + Math.random() * (Math.abs(s.x) > 3 ? 3.6 : 2.8);
+  s.z = far ? -8 - Math.random() * 34 : -42 - Math.random() * 8; s.l = 3 + Math.random() * 4; s.w = 0.05 + Math.random() * 0.07; s.v = 18 + Math.random() * 14; s.a = 0.6 + Math.random() * 0.6;
+}
+const DFX_C0 = new T.Color(0xfff1d6), DFX_C1 = new T.Color(0xffa45a), _dfxC = new T.Color();
+function dashFx(dt, playing, h){
+  const want = playing && G.dashT > 0 && !G.paused ? 1 : 0;
+  if (!DFX.built) { if (!want) return; dfxBuild(); }
+  const was = DFX.k; DFX.k += (want - DFX.k) * Math.min(1, dt * (want ? 9 : 3.2)); if (DFX.k < 0.004) DFX.k = 0;
+  const k = DFX.k, on = k > 0;
+  DFX.sMesh.visible = DFX.glow.visible = DFX.floor.visible = DFX.pts.visible = on;
+  if (!on) return;
+  if (was === 0) DFX.st.forEach(s => dfxStreak(s, true));
+  const hx = h.g.position.x, hy = G.heroY, hz = h.g.position.z, sp = (G.ws || 8) * 0.9;
+  /* streaks */
+  const P = DFX.sMesh.geometry.attributes.position, Cc = DFX.sMesh.geometry.attributes.color, pa = P.array, ca = Cc.array;
+  DFX.st.forEach((s, i) => {
+    s.z += (sp + s.v) * dt; if (s.z - s.l > 7) { if (want) dfxStreak(s, false); else s.z = 99; }
+    const z0 = s.z, z1 = s.z - s.l, b = i * 8 * 3;
+    pa.set([s.x - s.w, s.y, z1, s.x + s.w, s.y, z1, s.x - s.w, s.y, z0, s.x + s.w, s.y, z0], b);
+    pa.set([s.x, s.y - s.w, z1, s.x, s.y + s.w, z1, s.x, s.y - s.w, z0, s.x, s.y + s.w, z0], b + 12);
+    const fade = s.z > 50 ? 0 : clamp((s.z + 44) / 12, 0, 1) * clamp((9 - s.z) / 6, 0, 1), a = k * s.a * fade;
+    _dfxC.copy(DFX_C0).lerp(DFX_C1, (i % 5) / 6).multiplyScalar(a);
+    for (let v = 0; v < 8; v++) ca.set([_dfxC.r, _dfxC.g, _dfxC.b], b + v * 3);
+  });
+  P.needsUpdate = Cc.needsUpdate = true;
+  /* glow + road trail */
+  const pul = 1 + Math.sin(G.clock * 11) * 0.06;
+  DFX.glow.position.set(hx, hy + 1.05, hz - 0.45); DFX.glow.quaternion.copy(camera.quaternion); DFX.glow.scale.setScalar(3.4 * pul * (0.6 + 0.4 * k)); DFX.glow.material.opacity = k;
+  DFX.floor.position.set(hx, 0.05, hz + 1.1); DFX.floor.scale.set(1.0, 1, 3.4 * (0.7 + 0.3 * k)); DFX.floor.material.opacity = 0.2 * k * (G.heroY > 0.4 ? 0.4 : 1);
+  /* embers */
+  if (want) { const n = Math.random() < dt * 34 % 1 ? Math.ceil(dt * 34) : Math.floor(dt * 34); for (let j = 0; j < n; j++) {
+    const e = DFX.em[DFX.ei = (DFX.ei + 1) % DFX.E]; const sd = Math.random() < 0.5 ? -1 : 1; e.x = hx + sd * (0.12 + Math.random() * 0.3); e.y = hy + 0.05 + Math.random() * 0.35; e.z = hz + 0.1;
+    e.vx = sd * (0.3 + Math.random() * 0.9); e.vy = 0.6 + Math.random() * 1.4; e.vz = 4 + Math.random() * 4; e.max = e.life = 0.45 + Math.random() * 0.45; e.c = Math.random(); } }
+  const EP = DFX.pts.geometry.attributes.position, EC = DFX.pts.geometry.attributes.color;
+  DFX.em.forEach((e, i) => {
+    if (e.life > 0) { e.life -= dt; e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt; e.vy -= 0.6 * dt; }
+    const f = e.life > 0 ? Math.sin(Math.PI * Math.min(1, e.life / e.max)) * k : 0;
+    EP.setXYZ(i, e.x, e.life > 0 ? e.y : -9, e.z); _dfxC.copy(DFX_C0).lerp(DFX_C1, 0.3 + 0.7 * e.c).multiplyScalar(f); EC.setXYZ(i, _dfxC.r, _dfxC.g, _dfxC.b);
+  });
+  EP.needsUpdate = EC.needsUpdate = true;
 }
 const linesEl = $('#lines');
 function update(dt){
   let sdt = dt;
   if (G.paused) sdt = 0;
   else if (G.freeze > 0) { G.freeze -= dt; sdt = 0; }
-  else if (G.slow > 0) { G.slow -= dt; sdt = dt * 0.22; }
-  G.time += sdt; G.clock += dt; G.sdt = sdt;
+  else if (G.slow > 0) { G.slow -= dt; sdt = dt * (G.slowK || 0.22); }
+  G.time += sdt; G.clock += dt; G.sdt = sdt; G.rdt = dt;
   const playing = G.mode === 'run' || G.mode === 'boss';
   let targetWS = 0;
   if (playing && G.phase !== 'intro') {
@@ -7483,7 +7650,7 @@ function makeKitRock(lane){
    the way a road does: new things come out of the fog, the old ones go by behind the camera. */
 const LOCS = {
   candy:{name:'Конфетная долина', sub:'Леденцы, батуты и прыгучее желе', pal:'candy', set:'candy', color:'#ff7ab8', mob:'jelly'},
-  twilight:{name:'Сумеречный лес', sub:'Деревья открывают глаза', pal:'twilight', set:'tw18', alt:'forest', bio:'tw', pano:'tw', color:'#c9a2f2', mob:'zombie'},
+  twilight:{name:'Сумеречный лес', sub:'Деревья открывают глаза', pal:'twilight', set:'tw18', alt:'forest', bio:'tw', pano:'tw', calmSky:1, color:'#c9a2f2', mob:'zombie'},
   swamp:{name:'Грибные топи', sub:'Под ногами хлюпает', pal:'swamp', set:'sw18', alt:'swamp', bio:'sw', pano:'sw', color:'#8dff6a', mob:'jelly'},
   bog:{name:'Туман над трясиной', sub:'Глубже и темнее', pal:'bog', set:'sw18', alt:'swamp', bio:'sw', pano:'sw', color:'#b8ff7a', mob:'crown'},
   ice:{name:'Ледяные пики', sub:'Пингвины катятся на животах', pal:'ice', set:'ice', bio:'ice', pano:'ice_b', color:'#9fd8ff', mob:'penguin'},
@@ -7653,19 +7820,36 @@ function setPano(k){
   let m = BIOV.pano[k];
   if (!m) {
     const asp = BIO.pano[k], Wd = asp > 4 ? 230 : 150, Hd = Wd / asp;
-    const mt = new T.MeshBasicMaterial({map:assetTex('pano_' + k + '.webp'), transparent:true, depthWrite:false, fog:false, opacity:0});
+    const mt = new T.MeshBasicMaterial({map:assetTex('pano_' + k + '_d.webp'), transparent:true, depthWrite:false, fog:false, opacity:0});
     m = new T.Mesh(new T.PlaneGeometry(Wd, Hd), mt); m.position.set(0, -13.5 + Hd / 2, -138); m.renderOrder = -0.5; scene.add(m); BIOV.pano[k] = m;
+    if (PANO_HAZE[k]) panoHaze(k, m);
   }
   if (G.mode !== 'run') m.material.opacity = 1;
 }
+/* v21.1 twilight horizon: the painted strip gets aerial perspective (it is the farthest layer, so it is lighter and softer
+   than the props in front, never darker), and a band of mist hides where it meets the ground — the layers read as one scene. */
+const PANO_HAZE = {tw:1}, _hazeC = new T.Color();
+function panoHaze(k, m){
+  const mt = m.material; mt.userData.haze = {value:new T.Color()}; mt.userData.hazeA = {value:0.42};
+  mt.onBeforeCompile = sh => { sh.uniforms.uHaze = mt.userData.haze; sh.uniforms.uHazeA = mt.userData.hazeA;
+    sh.fragmentShader = 'uniform vec3 uHaze;\nuniform float uHazeA;\n' + sh.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'gl_FragColor = vec4( mix( outgoingLight, uHaze, uHazeA * ( 0.6 + 0.4 * ( 1.0 - vUv.y ) ) ), diffuseColor.a );'); };
+  mt.needsUpdate = true;
+  const tex = canvasTex(8, 128, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.55, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,1)'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+  const mist = new T.Mesh(new T.PlaneGeometry(m.geometry.parameters.width * 1.3, 16), new T.MeshBasicMaterial({map:tex, transparent:true, depthWrite:false, fog:false, opacity:0}));
+  mist.position.set(0, -13.5 + 6, -132); mist.renderOrder = -0.45; scene.add(mist); m.userData.mist = mist;
+}
 let _panoT = 0;
 function panoUpdate(off){
+  const L = G.mode === 'run' && !inTunnel() ? curLoc() : null, calm = !!(L && L.calmSky); /* calm sky: no low-poly clouds or candy balloons over a painted forest */
+  cloudIM.visible = !calm; if (balIM) balIM.visible = !calm;
   const now = performance.now(), dt = Math.min(0.1, (now - (_panoT || now)) / 1000); _panoT = now;
   for (const k in BIOV.pano) {
     const m = BIOV.pano[k], want = !off && k === BIOV.panoCur && !inTunnel() ? 1 : 0, mt = m.material;
     mt.opacity += clamp(want - mt.opacity, -dt / 2.5, dt / 2.5); if (off) mt.opacity = 0;
     m.visible = mt.opacity > 0.01;
     if (m.visible) { mt.color.copy(scene.fog.color).lerp(_bw.setRGB(1, 1, 1), 0.72); m.position.x = camera.position.x * 0.85; }
+    if (mt.userData.haze) mt.userData.haze.value.copy(scene.fog.color).lerp(_bw.setRGB(1, 1, 1), 0.12);
+    const mist = m.userData.mist; if (mist) { mist.visible = m.visible; mist.material.opacity = mt.opacity * 0.85; mist.material.color.copy(scene.fog.color); mist.position.x = m.position.x; }
   }
 }
 
@@ -7807,7 +7991,7 @@ function bioTex(b){ return BIOV.tex[b] || (BIOV.tex[b] = assetTex('bio_' + b + '
 const TUNE_DEF = {
   run:{speed:1, qtime:1, obst:1, spawn:50, blend:3.6, jump:11.5, lane:13},
   cam:{y:2.55, z:4.5, x:1.2, look:1.45, fov:0, curve:1, follow:3.2},
-  tun:{light:1, swarm:30, bats:0.8, scare:1, len:26, cave:1}, charm:{mount:2, anim:2, metal:0}, fx:{parts:1, bokeh:1, rays:1, wind:1, glow:1, vig:1},
+  tun:{light:1, swarm:30, bats:0.8, scare:1, scareV:1, len:26, cave:1}, charm:{mount:2, anim:2, metal:0}, fx:{parts:1, bokeh:1, rays:1, wind:1, glow:1, vig:1},
   fork:{stage:3, len:30, wall:1, decor:1, boss:1},
   loc:{}, set:{}
 };
@@ -7879,7 +8063,7 @@ function tpRender(){
   else if (tab === 'cam') TP_CAM.forEach(r => { h += tpSlider('cam.' + r[0], r[1], r[2], r[3], r[4], TUNE.cam[r[0]], TUNE_DEF.cam[r[0]]); });
   else if (tab === 'place') h = tpPlaceRows();
   else if (tab === 'decor') h = tpDecorRows();
-  else if (tab === 'tun') { TP_TUN.forEach(r => { h += tpSlider('tun.' + r[0], r[1], r[2], r[3], r[4], TUNE.tun[r[0]], TUNE_DEF.tun[r[0]]); }); h += tpCheck('tun.scare', 'Вампир выскакивает из темноты', TUNE.tun.scare); h += '<div class="tp-h">Темнота туннеля — вкладка «Место», когда ты внутри туннеля</div>'; }
+  else if (tab === 'tun') { TP_TUN.forEach(r => { h += tpSlider('tun.' + r[0], r[1], r[2], r[3], r[4], TUNE.tun[r[0]], TUNE_DEF.tun[r[0]]); }); h += tpCheck('tun.scare', 'Вампир выскакивает из темноты', TUNE.tun.scare); h += tpSlider('tun.scareV', 'Скример: 0 — старый, 1 — новый (с потолка → лицо)', 0, 1, 1, TUNE.tun.scareV, TUNE_DEF.tun.scareV); h += '<button data-a="scare" style="margin:6px 0">Показать скример (в туннеле)</button>'; h += '<div class="tp-h">Темнота туннеля — вкладка «Место», когда ты внутри туннеля</div>'; }
   else if (tab === 'fork') { TP_FORK.forEach(r => { h += tpSlider('fork.' + r[0], r[1], r[2], r[3], r[4], TUNE.fork[r[0]], TUNE_DEF.fork[r[0]]); }); h += tpCheck('fork.wall', 'Граффити-стена', TUNE.fork.wall); h += tpCheck('fork.boss', 'Конфетный великан за стеной', TUNE.fork.boss); h += tpCheck('fork.decor', 'Предметы вдоль дорог развилки', TUNE.fork.decor); }
   else if (tab === 'skin') h = '<button data-a="sked" class="on" style="margin:8px 0">Открыть редактор скинов</button><div class="tp-h">Примерить на героине (без покупки, только в бете)</div><div class="tp-skins">' + SKINS.map(s => '<button data-skin18="' + s.id + '"' + (S.equip.skin === s.id ? ' class="on"' : '') + '>' + esc(s.name) + '</button>').join('') + '</div>';
   TP.el.querySelector('.tp-body').innerHTML = h;
@@ -7932,6 +8116,7 @@ function buildTunePanel(){
     else if (b.dataset.a === 'pause') { if (G.mode === 'run' || G.mode === 'boss') { G.paused = !G.paused; if (!G.paused) showScreen(null); } tpRender(); }
     else if (b.dataset.a === 'close') { TP.open = false; el.hidden = true; }
     else if (b.dataset.a === 'sked') skOpen();
+    else if (b.dataset.a === 'scare') { if (TUN.on && V.mode === 'off') { TUN.scareDone = false; TUN.scareAt = G.time; } else toast('Скример', 'Работает внутри туннеля: «Перейти → Туннель»', 'bad'); }
     else if (b.dataset.a === 'export') tpExport();
     else if (b.dataset.a === 'import') { const box = el.querySelector('.tp-out'); box.hidden = false; box.querySelector('textarea').value = ''; box.querySelector('textarea').focus(); }
     else if (b.dataset.a === 'copy') { const t = el.querySelector('.tp-out textarea'); t.select(); try { document.execCommand('copy'); } catch(err) {} try { navigator.clipboard.writeText(t.value).catch(() => {}); } catch(err) {} toast('Скопировано', '', 'good'); }
@@ -8587,7 +8772,7 @@ function spawnObstacle(kind, lane, z){
 
 /* ---- per-frame hook ---- */
 function v18Frame(sdt, dt){
-  vampScareFrame(sdt); skFrame();
+  if (SCV.on) scvFrame(G.paused ? 0 : dt); else vampScareFrame(sdt); skFrame();
   if (G.mode !== 'run' && TUN.swarm.length) swarmClear();
   if (G.mode !== 'run' && !TUN.on) TUN.lights.forEach(l => { if (l.intensity > 0) l.intensity = Math.max(0, l.intensity - dt * 3); });
 }
@@ -8943,6 +9128,7 @@ function swarmFrame(dt, move){
 function vampScare(){
   TUN.scareDone = true;
   if (!A.ok || !V.g || V.mode !== 'off' || !opt('vamp')) return;
+  if (TUNE.tun.scareV >= 1) { scvStart(1); return; }
   V.mode = 'scare'; V.sc = {t:0, boo:false, x0:(Math.random() < 0.5 ? -1 : 1) * 0.5, laugh:false};
   V.g.visible = false; V.g.position.set(V.sc.x0, 0, -20); V.g.rotation.set(0, 0, 0); V.g.scale.setScalar(1);
   V.inner.position.y = 0; V.inner.rotation.y = Math.PI / 2; V.inner.scale.setScalar(2.4); V.shadow.visible = false; V.glow.visible = false;
@@ -8986,10 +9172,233 @@ function vampScareFrame(sdt){
     tone(233, 170, 0.7, 'sawtooth', 0.07); tone(247, 180, 0.7, 'square', 0.045); tone(370, 260, 0.55, 'sawtooth', 0.05); sfx.vamp();
   } else if (t > BOO + 0.65) { vampOff(); g.visible = true; }
 }
+
+/* ================= v21.1 SCREAMER (tunnel vampire). TUNE.tun.scareV: 0 = the old one, 1 = this one.
+   Every move is an eased curve on real time: no random shake, no per-frame jitter.
+   1) slow motion + darkness close in around her (only at the start);
+   2) normal speed: he hangs head-down under the vault, lets go and swoops at the camera in one smooth arc;
+   3) hard black, then his face fills the screen, lit from below like a torch held under the chin:
+      sickly skin, sunken burning eyes, a mouth that rips open with fangs, head slowly tilting; a scream; black; gone. ================= */
+const SCV = {on:false, key:false, v:0, t:0, dur:0, camOff:new T.Vector3(), lookAbs:new T.Vector3(), lookK:0, yaw:0, fov:0, eyes:null, eyeK:0, bats:[], cut:0, grade:0, slow:1, f:{}, head:null, top:null, keyK:0, keyCol:new T.Color(0xb48cff)};
+const _scD = new T.Vector3(), _scA = new T.Vector3(), _scB = new T.Vector3(), _scU = new T.Vector3(), _scR = new T.Vector3(), _scC = new T.Vector3(), _scL = new T.Vector3();
+const sE = {io:k => k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2, out:k => 1 - Math.pow(1 - k, 3), in:k => k * k * k, sm:k => k * k * (3 - 2 * k)};
+const sSeg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+/* t ramps: env(t, [[t0, v0], [t1, v1], ...]) — smooth steps between keys */
+function sEnv(t, keys){ if (t <= keys[0][0]) return keys[0][1]; for (let i = 1; i < keys.length; i++) if (t <= keys[i][0]) { const a = keys[i - 1], b = keys[i]; return a[1] + (b[1] - a[1]) * sE.sm((t - a[0]) / (b[0] - a[0] || 1)); } return keys[keys.length - 1][1]; }
+function scvLog(kind, args){ if (window.__SCVLOG) window.__SCVLOG.push({k:kind, a:args, t:SCV.t}); }
+function stone(f1, f2, dur, type, vol, delay){ scvLog('tone', [f1, f2, dur, type, vol, delay || 0]); tone(f1, f2, dur, type, vol, delay); }
+let NZB = null;
+function whoosh(dur, f0, f1, vol, delay, q){
+  scvLog('whoosh', [dur, f0, f1, vol, delay || 0, q || 1]);
+  const a = audio(); if (!a) return;
+  try {
+    if (!NZB) { NZB = a.createBuffer(1, a.sampleRate * 2, a.sampleRate); const d = NZB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const t0 = a.currentTime + (delay || 0), s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = NZB; s.loop = true; f.type = 'bandpass'; f.Q.value = q || 1; f.frequency.setValueAtTime(f0, t0); f.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + dur * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    s.connect(f); f.connect(g); g.connect(a.destination); s.start(t0); s.stop(t0 + dur + 0.05);
+  } catch(e) {}
+}
+const beat = (d, v) => { stone(64, 40, 0.18, 'sine', v || 0.22, d); stone(58, 38, 0.14, 'sine', (v || 0.22) * 0.6, d + 0.2); };
+const sting = d => { stone(233, 174, 1.1, 'sawtooth', 0.07, d); stone(247, 185, 1.1, 'square', 0.04, d); stone(349, 262, 0.9, 'sawtooth', 0.05, d); stone(52, 38, 1.4, 'sine', 0.3, d); whoosh(0.5, 900, 5200, 0.09, d, 0.8); };
+const vPose = (name, time, speed) => { vampAnim(name, 0, false, 1); const a = V.act[name]; if (a) { a.time = time; a.setEffectiveTimeScale(speed || 0); } };
+const once = (k, t, at, fn) => { if (!SCV.f[k] && t >= at) { SCV.f[k] = true; fn(); } };
+function scvEyesBuild(){
+  if (SCV.eyes) return;
+  const tex = canvasTex(64, 64, (x, w) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,250,240,1)'); g.addColorStop(0.18, 'rgba(255,120,110,1)'); g.addColorStop(0.45, 'rgba(255,40,60,.45)'); g.addColorStop(1, 'rgba(255,0,40,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); });
+  SCV.eyes = [0, 1].map(() => { const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({map:tex, transparent:true, depthWrite:false, depthTest:false, fog:false, blending:T.AdditiveBlending})); m.renderOrder = 20; m.visible = false; scene.add(m); return m; });
+}
+function scvStart(v){
+  if (!A.ok || !V.g || V.mode !== 'off' || !opt('vamp')) return false;
+  V.mode = 'scare'; V.sc = {t:0, v, boo:true};
+  Object.assign(SCV, {on:true, key:false, v, t:0, dur:4.9, face:false, lookK:0, yaw:0, fov:0, eyeK:0, cut:0, grade:0, slow:1, keyK:0, f:{}, flip:false});
+  SCV.camOff.set(0, 0, 0);
+  V.g.visible = false; V.g.position.set(0, -40, -30); V.g.rotation.set(0, 0, 0); V.g.scale.setScalar(1); V.inner.position.y = 0; V.inner.rotation.set(0, Math.PI / 2, 0); V.inner.scale.setScalar(2.4); V.shadow.visible = false; V.glow.visible = false;
+  scene.add(V.g); scvEyesBuild();
+  SCV.head = V.g.getObjectByName('mixamorigHead'); SCV.top = V.g.getObjectByName('mixamorigHeadTop_End');
+  tagsEl.classList.add('scv'); scvClear(); musicDuck(true); stone(55, 44, 3.2, 'sawtooth', 0.02); stone(41, 36, 4.2, 'sine', 0.05);
+  return true;
+}
+function scvEnd(){
+  if (SCV.face) { SCV.face = false; scvFaceFrame(0, 0, 0); scvCreepy(false); scvDimWorld(false); document.body.classList.remove('scv-face'); }
+  SCV.on = false; SCV.key = true; SCV.keyK = 0; SCV.cut = 0; SCV.grade = 0; SCV.eyeK = 0; SCV.camOff.set(0, 0, 0); SCV.fov = 0; SCV.yaw = 0; SCV.lookK = 0;
+  G.slow = 0; G.slowK = 0; if (SCV.eyes) SCV.eyes.forEach(e => { e.visible = false; });
+  vampOff(); V.g.visible = true; scvOverlay(); tagsEl.classList.remove('scv'); if (!G.paused) musicDuck(false);
+}
+/* the camera: offset, an absolute look target blended in, and a yaw turn (to look back) */
+function scvLook(){
+  _scL.copy(camLook); if (SCV.lookK > 0) _scL.lerp(SCV.lookAbs, SCV.lookK);
+  if (Math.abs(SCV.yaw) > 1e-4) { _scC.copy(_scL).sub(camera.position).applyAxisAngle(_yAx, SCV.yaw); _scL.copy(camera.position).add(_scC); }
+  camera.lookAt(_scL);
+}
+function scvKey(l){
+  if (!SCV.on) { SCV.key = false; l.color.setHex(0xff9a48); l.distance = 12; return; }
+  if (!SCV.face && (SCV.keyK <= 0.01 || !V.g.visible)) { l.color.setHex(0xff9a48); l.distance = 12; return; }
+  if (SCV.face && SCV.head) { SCV.head.getWorldPosition(_scA); _scU.set(0, 1, 0).applyQuaternion(camera.quaternion); _scC.copy(camera.position).sub(_scA).normalize(); l.position.copy(_scA).addScaledVector(_scU, -0.42).addScaledVector(_scC, 0.3); l.color.setHex(0xe6eeff); l.distance = 2.2; l.intensity = 3.2; return; }
+  V.g.getWorldPosition(_scA); l.position.set(_scA.x + 0.6, _scA.y + (SCV.flip ? -1.2 : 2.6), _scA.z + 1.8); l.color.copy(SCV.keyCol); l.distance = 7; l.intensity = 2.6 * SCV.keyK;
+}
+function scvOverlay(){
+  let c = $('#scareCut'); if (!c) { c = document.createElement('div'); c.id = 'scareCut'; $('#app').appendChild(c); }
+  c.style.opacity = SCV.cut > 0.002 ? SCV.cut.toFixed(3) : '0';
+  const g = SCV.grade, f = g > 0.01 ? 'saturate(' + Math.max(0.2, 1 - 0.6 * g).toFixed(3) + ') contrast(' + (1 + 0.25 * g).toFixed(3) + ') brightness(' + (1 - 0.08 * g).toFixed(3) + ')' : '';
+  if (renderer.domElement.style.filter !== f) renderer.domElement.style.filter = f;
+  const vig = $('#scareVig'); if (vig) vig.style.opacity = (TUN.vig || 0).toFixed(3);
+}
+function scvEyesFrame(){
+  const E = SCV.eyes; if (!E || SCV.face) return;
+  const on = SCV.eyeK > 0.01 && V.g.parent && SCV.head && SCV.top;
+  E[0].visible = E[1].visible = !!on; if (!on) return;
+  V.g.updateMatrixWorld(true); SCV.head.getWorldPosition(_scA); SCV.top.getWorldPosition(_scB);
+  const hl = Math.max(0.15, _scA.distanceTo(_scB)); _scU.copy(_scB).sub(_scA).normalize();
+  _scC.copy(camera.position).sub(_scA).normalize(); _scR.crossVectors(_scU, _scC).normalize();
+  E.forEach((e, i) => {
+    e.position.copy(_scA).addScaledVector(_scU, hl * 0.42).addScaledVector(_scC, hl * 0.62).addScaledVector(_scR, (i ? 1 : -1) * hl * 0.2);
+    e.quaternion.copy(camera.quaternion); const s = Math.max(hl * 0.6, e.position.distanceTo(camera.position) * 0.03) * SCV.eyeK * (0.94 + 0.06 * Math.sin(G.clock * 6 + i)); e.scale.set(Math.max(0.001, s), Math.max(0.001, s * (0.25 + 0.75 * SCV.eyeK)), 1);
+  });
+}
+function scvBats(n, from, spread, speed){
+  if (!A.wba || !A.wba.bat) return;
+  const base = A.enemy.bat ? A.enemy.bat.s : 1;
+  for (let i = 0; i < n; i++) {
+    const b = A.wba.bat.clone(), s0 = base * (0.45 + Math.random() * 0.4);
+    b.scale.setScalar(s0); b.position.copy(from).add(_scA.set((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread * 0.6, (Math.random() - 0.5) * spread * 0.4)); scene.add(b);
+    const tg = _scB.copy(camera.position).add(_scC.set((Math.random() - 0.5) * 7, (Math.random() - 0.25) * 4, 3));
+    const v = tg.sub(b.position).normalize().multiplyScalar(speed * (0.75 + Math.random() * 0.5));
+    SCV.bats.push({o:b, v:v.clone(), s0, t:-Math.random() * 0.25, ph:Math.random() * 6.3, life:1.6 + Math.random() * 0.5});
+  }
+}
+function scvBatsFrame(dt){
+  for (let i = SCV.bats.length - 1; i >= 0; i--) {
+    const b = SCV.bats[i]; b.t += dt; if (b.t < 0) { b.o.visible = false; continue; } b.o.visible = true;
+    b.o.position.addScaledVector(b.v, dt); b.o.position.y += Math.sin(b.t * 6 + b.ph) * dt * 0.9;
+    const f = Math.abs(Math.sin(b.t * 24 + b.ph)); b.o.scale.set(b.s0 * (0.5 + 0.5 * f), b.s0 * (0.9 + 0.1 * f), b.s0);
+    _scA.copy(b.o.position).sub(b.v); b.o.lookAt(_scA);
+    if (b.t > b.life || b.o.position.z > camera.position.z + 1.5) { scene.remove(b.o); SCV.bats.splice(i, 1); }
+  }
+}
+/* he moves with the road (the world comes towards the camera) */
+const roadMove = dt => (G.ws || 0) * dt * (G.slow > 0 ? (G.slowK || 0.22) : 1);
+/* the face shot: overlays drawn once (sunken sockets, a torn mouth full of teeth) */
+function scvFaceBuild(){
+  if (SCV.mouth) return;
+  const sock = canvasTex(256, 128, (x, w, h) => {
+    [[-1], [1]].forEach(([sd]) => { const cx = w / 2 + sd * 62, cy = 64, g = x.createRadialGradient(cx, cy, 6, cx, cy, 58); g.addColorStop(0, 'rgba(10,0,8,.95)'); g.addColorStop(0.55, 'rgba(25,0,20,.75)'); g.addColorStop(1, 'rgba(30,0,25,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(cx, cy, 60, 48, sd * 0.25, 0, 6.2832); x.fill(); });
+  });
+  const maw = canvasTex(256, 256, (x, w, h) => {
+    /* open mouth: dark throat, gums, two rows of needle teeth and two long fangs */
+    const cx = w / 2, top = 18, W2 = 112, H2 = 200;
+    x.save(); x.beginPath(); x.moveTo(cx - W2, top + 14); x.quadraticCurveTo(cx, top - 10, cx + W2, top + 14); x.quadraticCurveTo(cx + W2 * 0.9, top + H2 * 0.75, cx, top + H2); x.quadraticCurveTo(cx - W2 * 0.9, top + H2 * 0.75, cx - W2, top + 14); x.closePath();
+    const g = x.createRadialGradient(cx, top + H2 * 0.55, 4, cx, top + H2 * 0.5, H2 * 0.7); g.addColorStop(0, '#000'); g.addColorStop(0.55, '#16010a'); g.addColorStop(0.85, '#4a0614'); g.addColorStop(1, '#7a1022'); x.fillStyle = g; x.fill(); x.clip();
+    const tooth = (x0, y0, wd, ln, dn) => { x.beginPath(); x.moveTo(x0 - wd / 2, y0); x.lineTo(x0 + wd / 2, y0); x.lineTo(x0 + wd * 0.08, y0 + dn * ln); x.closePath(); const tg = x.createLinearGradient(0, y0, 0, y0 + dn * ln); tg.addColorStop(0, '#d9cfb8'); tg.addColorStop(1, '#fffaf0'); x.fillStyle = tg; x.fill(); };
+    for (let i = 0; i < 11; i++) { const k = (i + 0.5) / 11, xx = cx - W2 * 0.95 + k * W2 * 1.9, yy = top + 10 - Math.sin(k * Math.PI) * 14 + 4; tooth(xx, yy, 20, 22 + (i % 2) * 8, 1); }
+    for (let i = 0; i < 9; i++) { const k = (i + 0.5) / 9, xx = cx - W2 * 0.8 + k * W2 * 1.6, yy = top + H2 * (0.62 + Math.sin(k * Math.PI) * 0.36); tooth(xx, yy, 18, 20 + (i % 2) * 6, -1); }
+    tooth(cx - W2 * 0.55, top + 6, 26, 92, 1); tooth(cx + W2 * 0.55, top + 6, 26, 92, 1);
+    x.restore();
+    x.strokeStyle = 'rgba(40,0,10,.9)'; x.lineWidth = 5; x.stroke();
+  });
+  const mk = (tex, w, h, ty, order) => { const gg = new T.PlaneGeometry(w, h); if (ty) gg.translate(0, ty, 0); const m = new T.Mesh(gg, new T.MeshBasicMaterial({map:tex, transparent:true, depthWrite:false, depthTest:false, fog:false})); m.renderOrder = order; m.visible = false; scene.add(m); return m; };
+  SCV.sock = mk(sock, 1, 0.5, 0, 18); SCV.mouth = mk(maw, 1, 1, -0.5, 19);
+}
+const SFACE = {sock:[-0.08, 0.17], mouth:[-0.085, -0.04], eyeX:0.25, eyeY:0.17, eyeDX:-0.085};
+function scvFaceFrame(k, open, tilt){
+  if (!SCV.head || !SCV.mouth) return;
+  V.g.updateMatrixWorld(true); SCV.head.getWorldPosition(_scA); SCV.top.getWorldPosition(_scB); const hl = Math.max(0.15, _scA.distanceTo(_scB));
+  _scC.copy(camera.position).sub(_scA).normalize();
+  _scR.set(1, 0, 0).applyQuaternion(camera.quaternion); _scU.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  const c = Math.cos(tilt), sn = Math.sin(tilt), rx = _scR.clone().multiplyScalar(c).addScaledVector(_scU, sn), uy = _scU.clone().multiplyScalar(c).addScaledVector(_scR, -sn);
+  const at = (dx, dy, o) => o.position.copy(_scA).addScaledVector(_scC, hl * 0.6).addScaledVector(rx, dx * hl).addScaledVector(uy, dy * hl);
+  [SCV.sock, SCV.mouth].forEach(m => { m.visible = k > 0; m.quaternion.copy(camera.quaternion); m.rotateZ(tilt); });
+  at(SFACE.sock[0], SFACE.sock[1], SCV.sock); SCV.sock.scale.set(hl * 0.95, hl * 0.95, 1); SCV.sock.material.opacity = k;
+  at(SFACE.mouth[0], SFACE.mouth[1], SCV.mouth); SCV.mouth.scale.set(hl * 0.62, Math.max(0.001, hl * 0.62 * open), 1); SCV.mouth.material.opacity = k;
+  /* eyes sit in the sockets */
+  if (SCV.eyes) SCV.eyes.forEach((e, i) => { e.visible = k > 0; at(SFACE.eyeDX + (i ? 1 : -1) * SFACE.eyeX, SFACE.eyeY, e); e.position.addScaledVector(_scC, hl * 0.05); e.quaternion.copy(camera.quaternion); const s = hl * 0.42 * (0.95 + 0.05 * Math.sin(G.clock * 7 + i)); e.scale.set(s, s, 1); });
+}
+const CREEPY = new Map();
+function scvCreepy(on){
+  V.g.traverse(m => {
+    if (!m.isMesh || m.userData.isOutline) return;
+    if (on) { if (!CREEPY.has(m)) { const o = m.material, c = new T.MeshLambertMaterial({map:o.map, color:0xb8c4d2, skinning:!!m.isSkinnedMesh}); CREEPY.set(m, {o, c}); } m.material = CREEPY.get(m).c; }
+    else if (CREEPY.has(m)) m.material = CREEPY.get(m).o;
+  });
+}
+const SCV_LIGHTS = {};
+function scvDimWorld(on){
+  if (on) { SCV_LIGHTS.h = hemi.intensity; SCV_LIGHTS.a = amb.intensity; SCV_LIGHTS.s = sun.intensity; }
+  else if (SCV_LIGHTS.h != null) { hemi.intensity = SCV_LIGHTS.h; amb.intensity = SCV_LIGHTS.a; sun.intensity = SCV_LIGHTS.s; SCV_LIGHTS.h = null; }
+}
+const SCV_V = {
+  1(t, dt){
+    const g = V.g;
+    /* 1) slow motion and darkness close in — only at the start */
+    SCV.slow = sEnv(t, [[0, 1], [0.8, 0.35], [1.05, 0.35], [1.5, 1]]);
+    TUN.dim = sEnv(t, [[0, 0], [1.0, 0.7], [2.6, 0.85], [4.0, 0.85], [4.9, 0]]); TUN.vig = sEnv(t, [[0, 0], [1.0, 0.75], [2.6, 0.9], [4.0, 0.9], [4.9, 0]]);
+    SCV.grade = sEnv(t, [[0, 0], [1.0, 0.8], [2.6, 0.9], [4.0, 0.9], [4.9, 0]]);
+    once('a', t, 0, () => { beat(0.15); beat(0.75); [1.1, 1.45, 1.75].forEach(d => stone(2200, 1500, 0.08, 'sine', 0.05, d)); });
+    /* 2) he hangs head-down under the vault; the camera lifts its eyes to him */
+    once('hang', t, 0.9, () => { g.visible = true; g.position.set(camPos.x * 0.5 - 0.3, 5.6, -13); g.rotation.set(0, 0, Math.PI); vPose('Catch', 1.6); SCV.f.p0 = null; });
+    if (t > 0.9 && t < 1.95) g.position.z += roadMove(dt);
+    SCV.keyK = t > 0.9 && t < 2.75 ? sE.sm(sSeg(t, 0.9, 1.4)) * 0.8 : 0;
+    SCV.eyeK = t > 1.2 && t < 2.75 ? sE.sm(sSeg(t, 1.2, 1.6)) * 0.8 : 0;
+    /* … lets go and swoops at the lens in one smooth arc (normal speed) */
+    if (t >= 1.95 && t < 2.75) {
+      if (!SCV.f.p0) { SCV.f.p0 = g.position.clone(); whoosh(0.85, 160, 2600, 0.13); stone(70, 110, 0.8, 'sawtooth', 0.03); }
+      const k = sE.io(sSeg(t, 1.95, 2.75)), p0 = SCV.f.p0; camera.getWorldPosition(_scB); camera.getWorldDirection(_scC);
+      const tx = _scB.x + _scC.x * 1.6, ty = _scB.y + 1.7, tz = _scB.z + _scC.z * 1.6;
+      g.position.set(p0.x + (tx - p0.x) * k, p0.y + (ty - p0.y) * Math.sin(k * Math.PI / 2), p0.z + (tz - p0.z) * k * k);
+      g.rotation.x = -0.45 * Math.sin(k * Math.PI);
+    }
+    SCV.lookAbs.set(t < 1.95 ? camPos.x * 0.6 : g.position.x, t < 1.95 ? 5.4 : Math.max(1.5, g.position.y - 1.6), t < 1.95 ? -10 : g.position.z);
+    SCV.lookK = t < 2.75 ? sEnv(t, [[0.8, 0], [1.6, 0.6], [1.95, 0.6], [2.6, 0.75]]) : 0;
+    /* 3) black … then the face */
+    SCV.cut = sEnv(t, [[2.73, 0], [2.75, 1], [2.85, 1], [2.851, 0], [3.52, 0], [3.53, 1], [3.8, 1], [4.3, 0]]);
+    once('black', t, 2.75, () => { g.visible = false; SCV.eyeK = 0; });
+    if (t >= 2.85 && t < 3.53) {
+      if (!SCV.face) {
+        SCV.face = true; scvFaceBuild(); scvCreepy(true); scvDimWorld(true); vPose('Cast', 0); g.visible = true; g.rotation.set(0, 0, 0); g.scale.setScalar(1);
+        camera.getWorldPosition(_scB); camera.getWorldDirection(_scC); SCV.f.fa = _scB.clone().addScaledVector(_scC, 1);
+        document.body.classList.add('scv-face');
+        /* the scream */
+        stone(52, 30, 1.6, 'sine', 0.45); stone(1180, 760, 0.9, 'sawtooth', 0.09); stone(1245, 800, 0.9, 'sawtooth', 0.08); stone(1660, 1050, 0.8, 'square', 0.05); stone(620, 380, 1.0, 'sawtooth', 0.08);
+        whoosh(0.9, 4200, 1500, 0.22, 0, 0.7); whoosh(0.5, 900, 300, 0.16, 0, 1.2);
+      }
+      const k = sSeg(t, 2.85, 3.53), push = sE.out(k);
+      camera.getWorldPosition(_scB); const dist = 0.64 - 0.16 * push;
+      _scC.copy(SCV.f.fa).sub(_scB).normalize(); const A = _scB.clone().addScaledVector(_scC, dist);
+      const tilt = 0.24 * sE.io(sSeg(t, 2.9, 3.5));
+      g.rotation.set(0, Math.atan2(_scB.x - A.x, _scB.z - A.z), tilt); g.updateMatrixWorld(true); SCV.head.getWorldPosition(_scA);
+      g.position.add(_scD.copy(A).sub(_scA)); g.position.y -= 0.03; g.updateMatrixWorld(true);
+      SCV.lookAbs.copy(A); SCV.lookK = 1;
+      scvFaceFrame(1, sE.out(sSeg(t, 2.86, 3.0)) * (1 + 0.15 * sE.sm(sSeg(t, 3.0, 3.5))), tilt);
+      SCV.keyK = 1; SCV.grade = 1.4;
+      hemi.intensity = SCV_LIGHTS.h * 0.12; amb.intensity = SCV_LIGHTS.a * 0.3; sun.intensity = SCV_LIGHTS.s * 0.1;
+    }
+    once('end', t, 3.53, () => { SCV.face = false; g.visible = false; scvFaceFrame(0, 0, 0); scvCreepy(false); scvDimWorld(false); document.body.classList.remove('scv-face'); if (SCV.eyes) SCV.eyes.forEach(e => { e.visible = false; }); SCV.keyK = 0; });
+    once('bats', t, 3.8, () => { scvBats(7, _scA.set(camPos.x, 3.2, camPos.z - 7), 3, 11); whoosh(0.9, 500, 1400, 0.05, 0, 3); });
+  }
+};
+/* the stage is cleared for the moment: nothing to dodge ahead while he is on screen */
+function scvClear(){
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i], u = o.userData; if (o.position.z > -2.5 || u.kind === 'fork' || u.kind === 'secret') continue;
+    if (u.kind === 'bats') batsDisarm(u); if (u.tags) u.tags.forEach(freeTag); scene.remove(o); obstacles.splice(i, 1);
+  }
+  if (coins.some(c => c.alive)) clearCoins();
+  for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].position.z < -1) { scene.remove(pickups[i]); pickups.splice(i, 1); }
+}
+function scvFrame(dt){
+  if (!SCV.on) return;
+  SCV.t += dt; const t = SCV.t; if (t < SCV.dur - 0.6) scvClear();
+  SCV_V[SCV.v](t, dt);
+  G.slow = SCV.slow < 0.999 ? 0.2 : 0; G.slowK = SCV.slow;
+  scvEyesFrame(); scvBatsFrame(dt); scvOverlay();
+  if (t >= SCV.dur) scvEnd();
+}
+
 /* a cold key light rides in front of him while the torches are choked, so he reads in the dark */
 const _scareCol = new T.Color(0xc4a2ff), _torchCol = new T.Color(0xff9a48);
 function scareLight(){
   const l = TUN.lights && TUN.lights[0]; if (!l) return;
+  if (SCV.on || SCV.key) { scvKey(l); return; }
   if (V.mode === 'scare' && V.sc && V.sc.t > 1.15 && !V.sc.boo) {
     const p = V.g.position, close = V.sc.t > 2.6;
     l.position.set(p.x + 0.5, close ? 2.6 : 3.4, p.z + (close ? 1.4 : 2.8)); l.color.copy(_scareCol); l.distance = close ? 5 : 9;
@@ -9297,7 +9706,7 @@ function skinCards(){
     const own = S.owned.skin.indexOf(s.id) >= 0, eq = S.equip.skin === s.id, [rar, cls] = skinRarity(s);
     const foot = eq ? '<span class="tag-own"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6" fill="none" stroke="#1e1838" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Надето</span>'
       : own ? '<span class="tag-own has">Надеть</span>' : isReward(s) ? '<span class="tag-own has">Босс</span>' : '<span class="tag-price">' + TAG_CANDY + s.price.toLocaleString('ru-RU').replace(/\s/g, ' ') + '</span>';
-    return '<button class="tag-card ' + cls + '" data-skin="' + s.id + '" aria-label="Скин «' + esc(s.name) + '»">' + TAG_HOOK + '<span class="tag-body"><span class="tag-name">' + esc(s.name) + '</span><span class="tag-img"><img src="a/skin' + (s.k < 0 ? '_base' : s.k) + '_c.webp" alt="" loading="lazy"></span><span class="tag-foot"><span class="tag-rar">' + rar + '</span>' + foot + '</span></span>' + (isReward(s) && !own ? '<span class="tag-badge">' + (s.hard ? 'ХАРД' : 'БОСС') + '</span>' : '') + '</button>';
+    return '<button class="tag-card ' + cls + '" data-skin="' + s.id + '" aria-label="Скин «' + esc(s.name) + '»">' + TAG_HOOK + '<span class="tag-body"><span class="tag-name">' + esc(s.name) + '</span><span class="tag-img"><img src="a/skin' + (s.k < 0 ? '_base' : s.k) + (s.k === 5 ? '_c2' : '_c') + '.webp" alt="" loading="lazy"></span><span class="tag-foot"><span class="tag-rar">' + rar + '</span>' + foot + '</span></span>' + (isReward(s) && !own ? '<span class="tag-badge">' + (s.hard ? 'ХАРД' : 'БОСС') + '</span>' : '') + '</button>';
   }).join('') + '</div>';
 }
 
@@ -9362,7 +9771,7 @@ function forkMistTex(){
 }
 function addForkBoss(g){
   if (!TUNE.fork.boss) return;
-  const tex = assetTex('forkboss.webp'); if (!tex.wrOk) return;
+  const tex = assetTex('forkboss_d.webp'); if (!tex.wrOk) return;
   const geo = new T.PlaneGeometry(FB_S, FB_S, FB_N, FB_N); geo.translate(0, FB_S / 2, 0);
   const mesh = new T.Mesh(geo, forkBossMat(tex)); mesh.position.set(0, FB_S * FB_Y0, FB_Z); mesh.frustumCulled = false; g.add(mesh);
   /* pink mist along the top of the wall, in front of the giant's belly */
@@ -9923,7 +10332,7 @@ function endBoot(){
   else buildSceneryProc();
   setPal('dusk', 'day', true); prewarm(); setTimeout(renderMusic, 400); window.__bootDone = true; if (BETA) {} else if (TG.ok) tgCloudInit(); else cloudInit(); if (G.mode === 'home') renderHome(); loadEl.classList.add('out'); setTimeout(() => { loadEl.hidden = true; }, 600);
 }
-if (/debug/.test(location.search)) window.__WR = {get TUNE(){ return TUNE; }, PERF, tpJump, buildCharm, CH2, FB, buildCaveMouth, duelFit, FX, fxKind, hitPenalty, lossBadge, sentOn, applyResults, railAway, openChest, mobYaw, airborne, cloudTex18, ISL_DATA, swarmFrame, ICONS, drawIcon, skOpen, SKED, offlineRender, foldLoop, SONGS, MUS_SR, LAYER_MIX, speak, voiceFetch, TR, V, SETS, SKYI, BIOV2:BIOV, get palK(){ return palK; }, get activeSet(){ return activeSet; }, inTunnel, KIT18, TUN, SCN, LOCS, curLoc, advanceLoc, loadKit18, swarmSpawn, vampScare, sceneryGo, VOICE, TRY, BIOV, setBiome, lvProgress, lvAfterRun, chLvl, applyChapterStages, prefetchWorld, startBossLoad, ensureDanceBoss, DW, giveRelic, showRelic, COLL, hint, BITE, catBiteStart, catBiteEnd, laneSwap, spawnSoul, loadCustomFile, idbGet, G, S, scene, camera, renderer, A, get hero(){ return hero; }, startRun, startBoss, setLane, jump, WORDS, plan, goHome, endRun, setArena, resolveRun, slide, stageUp, startDash, spawnObstacle, spawnPickup, coinPattern, activatePup, banner, obstacles, step:(n, d) => { for (let i = 0; i < n; i++) update(d || 1/30); }, get palK(){ return palK; }, get keep(){ return keepAlive ? (keepAlive.paused ? 'paused' : 'playing ' + keepAlive.currentTime.toFixed(2)) : 'none'; }, STAGES, useSword, V, CAT, vampRoadSpawn, catJump, tapT, tapScreen, MUS, renderMusic, musicPlay, slashFx, batsKill, SETS, kitNode, update, chargeSword, screenOf, startDuel, duelInput, spawnFork, spawnSecretArch, catSpitEvent, addSplat, shadowOn, GH, CLOUD, importWords, addCustomWord, openExam, buy, questEvent, CHAPTERS, curCh, chList, buildTap, renderStats, renderShop, renderQuests, renderMap, renderRelics, renderWords, giveRelic, showRelic, openChest, splats, get S2(){ return S; }, get EXAM(){ return EXAM; }, HK, KATA, vampStrikeTry, vampTarget, bossTap, bossHit, startStun, openTut, songPreview, selectSong, SONGS, heroGhostly, shadowGesture, TWO, PT, opt, plan, get vSlab(){ return vSlab; }, musicStop, snapCharacters, SNAP, TUT2, musicMood, get coins(){ return coins; }, pickups, TR, spawnJunction, startTurn, get activeSet(){ return activeSet; }, TG, tgRef, get CLOUD2(){ return CLOUD; }};
+if (/debug/.test(location.search)) window.__WR = {get TUNE(){ return TUNE; }, PERF, SCV, tpJump, buildCharm, CH2, FB, buildCaveMouth, duelFit, FX, fxKind, hitPenalty, lossBadge, sentOn, applyResults, railAway, openChest, mobYaw, airborne, cloudTex18, ISL_DATA, swarmFrame, ICONS, drawIcon, skOpen, SKED, offlineRender, foldLoop, SONGS, MUS_SR, LAYER_MIX, speak, voiceFetch, TR, V, SETS, SKYI, BIOV2:BIOV, get palK(){ return palK; }, get activeSet(){ return activeSet; }, inTunnel, KIT18, TUN, SCN, LOCS, curLoc, advanceLoc, loadKit18, swarmSpawn, vampScare, sceneryGo, VOICE, TRY, BIOV, setBiome, lvProgress, lvAfterRun, chLvl, applyChapterStages, prefetchWorld, startBossLoad, ensureDanceBoss, DW, giveRelic, showRelic, COLL, hint, BITE, catBiteStart, catBiteEnd, laneSwap, spawnSoul, loadCustomFile, idbGet, G, S, scene, camera, renderer, A, get hero(){ return hero; }, startRun, startBoss, setLane, jump, WORDS, plan, goHome, endRun, setArena, resolveRun, slide, stageUp, startDash, spawnObstacle, spawnPickup, coinPattern, activatePup, banner, obstacles, step:(n, d) => { for (let i = 0; i < n; i++) update(d || 1/30); }, get palK(){ return palK; }, get keep(){ return keepAlive ? (keepAlive.paused ? 'paused' : 'playing ' + keepAlive.currentTime.toFixed(2)) : 'none'; }, STAGES, useSword, V, CAT, vampRoadSpawn, catJump, tapT, tapScreen, MUS, renderMusic, musicPlay, slashFx, batsKill, SETS, kitNode, update, chargeSword, screenOf, startDuel, duelInput, spawnFork, spawnSecretArch, catSpitEvent, addSplat, shadowOn, GH, CLOUD, importWords, addCustomWord, openExam, buy, questEvent, CHAPTERS, curCh, chList, buildTap, renderStats, renderShop, renderQuests, renderMap, renderRelics, renderWords, giveRelic, showRelic, openChest, splats, get S2(){ return S; }, get EXAM(){ return EXAM; }, HK, KATA, vampStrikeTry, vampTarget, bossTap, bossHit, startStun, openTut, songPreview, selectSong, SONGS, heroGhostly, shadowGesture, TWO, PT, opt, plan, get vSlab(){ return vSlab; }, musicStop, snapCharacters, SNAP, TUT2, musicMood, get coins(){ return coins; }, pickups, TR, spawnJunction, startTurn, get activeSet(){ return activeSet; }, TG, tgRef, get CLOUD2(){ return CLOUD; }};
 bindMeta(); bindV12(); bindV17(); bindV18(); bindV19(); goHome();
 requestAnimationFrame(frame);
 if (HAS_GLB) loadAssets(setProg).then(endBoot).catch(e => { console.error('assets', e); A.ok = false; endBoot(); });
