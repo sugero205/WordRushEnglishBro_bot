@@ -1044,10 +1044,46 @@ body.scv-face #hud,body.scv-face #rail,body.scv-face #pups,body.scv-face #tags,b
 #scrShop .tag-badge{background:var(--acc)!important;color:var(--accInk)!important}
 #scrShop .tag-card > .tag-badge{z-index:3;top:62px!important;right:10px!important;transform-origin:-40px -85px}
 #scrShop .tag-card.long .tag-name{font-size:10px;letter-spacing:0}
-/* 1 Сирень + розовый неон */
-#scrShop{--w1:#7457cf;--w2:#4c369e;--dot:rgba(30,18,70,.35);--noteC:#e8e0ff;--ink2:#1e1838;--tabBg:rgba(30,18,70,.45);--tabC:#e8e0ff;
- --t1:#fbf9ff;--t2:#e9e2fb;--hd:#2b2058;--hdText:#ffffff;--i1:#ffffff;--i2:#d6cbf5;--hookC:#efeaff;
+#scrShop{--w1:#7457cf;--w2:#4c369e;--dot:rgba(30,18,70,.35);--noteC:#e8e0ff;--ink2:#1e1838;--tabBg:rgba(30,18,70,.45);--tabC:#e8e0ff;--hookC:#efeaff;
  --neon:#ff4fc8;--neonCore:#ffd6f3;--neonSoft:rgba(255,79,200,.55);--acc:#ff4fc8;--accInk:#ffffff}
+#scrShop .tag-card{--c1:#5b9bff;--c2:#2f5fe0;--c3:#1b3594;--rt:#fff;
+  --tb:linear-gradient(180deg,var(--c1),var(--c2)) !important;--th:var(--c3) !important;--hd:var(--c3);--hdText:#fff;
+  --i1:color-mix(in srgb,var(--c1) 10%,#fff);--i2:color-mix(in srgb,var(--c1) 42%,#fff)}
+#scrShop .tag-body{background:linear-gradient(180deg,var(--c1),var(--c2))!important;box-shadow:0 6px 0 var(--ink2),0 14px 24px color-mix(in srgb,var(--c2) 50%,transparent),inset 0 3px 0 rgba(255,255,255,.45)}
+#scrShop .tag-name{background:var(--c3)!important}
+#scrShop .tag-foot{color:var(--rt)}
+#scrShop .tag-rar{color:var(--rt)!important}
+#scrShop .tag-rar::before{display:none}
+#scrShop .tag-price{background:#fff;color:#1e1838}
+#scrShop .tag-own.has{background:rgba(255,255,255,.95);color:#1e1838}
+/* S: colour matched to each skin, same treatment for all */
+#scrShop .tag-card[data-skin="base"]{--c1:#ffa04a;--c2:#e8611e;--c3:#8f3208}
+#scrShop .tag-card[data-skin="s1"]{--c1:#a383ff;--c2:#6b45e0;--c3:#3a1f94}
+#scrShop .tag-card[data-skin="s8"]{--c1:#ff5d78;--c2:#c21f45;--c3:#760c28}
+#scrShop .tag-card[data-skin="s0"]{--c1:#ff5a5a;--c2:#c81e2e;--c3:#7a0c18}
+#scrShop .tag-card[data-skin="s2"]{--c1:#ef5a7c;--c2:#a8173f;--c3:#5e0a22}
+#scrShop .tag-card[data-skin="s9"]{--c1:#55b6ff;--c2:#2575d8;--c3:#123f86}
+#scrShop .tag-card[data-skin="s3"]{--c1:#45efff;--c2:#12a8d6;--c3:#0a5a80}
+#scrShop .tag-card[data-skin="s10"]{--c1:#3ad894;--c2:#12935a;--c3:#0a5232}
+#scrShop .tag-card[data-skin="s5"]{--c1:#97dcff;--c2:#3d9ae6;--c3:#1c5698}
+#scrShop .tag-card[data-skin="s11"]{--c1:#ff5446;--c2:#c0172a;--c3:#6e0a16}
+#scrShop .tag-card[data-skin="s12"]{--c1:#4a86ff;--c2:#1e3fd0;--c3:#0f2280}
+#scrShop .tag-card[data-skin="s6"]{--c1:#8566ff;--c2:#3f22c9;--c3:#200f78}
+#scrShop .tag-card[data-skin="s7"]{--c1:#6576ff;--c2:#2c35c0;--c3:#161b74}
+#scrShop .tag-card[data-skin="s13"]{--c1:#9ce45a;--c2:#3fa02a;--c3:#1f5a12}
+#scrShop .tag-card[data-skin="s14"]{--c1:#ff8a3a;--c2:#e23a12;--c3:#8a1e06}
+#scrShop .tag-card[data-skin="s15"]{--c1:#48a8ff;--c2:#1d55d8;--c3:#0e2c86}
+#scrShop .tag-card[data-skin="s4"]{--c1:#e868e0;--c2:#9a2aa8;--c3:#561462}#scrShop .tag-card::before{display:none!important}
+#scrShop .tag-grid{position:relative}
+#scrShop .neon-tube{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:3}
+#scrShop .neon-tube path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#scrShop .nt-halo{stroke:url(#ntG);stroke-width:16;opacity:.16}
+#scrShop .nt-glow{stroke:url(#ntG);stroke-width:8;opacity:.42}
+#scrShop .nt-tube{stroke:url(#ntG);stroke-width:4.5}
+#scrShop .nt-core{stroke:#fff;stroke-width:1.6;opacity:.85}
+#scrShop .nt-pulse{stroke:#fff;stroke-width:3.2;stroke-dasharray:22 228;opacity:.9;animation:ntFlow 6s linear infinite}
+@keyframes ntFlow{to{stroke-dashoffset:-1000}}
+#scrShop .tag-hook{position:relative;z-index:4}
 
 </style>
 
@@ -1910,7 +1946,42 @@ function renderShop(){
   if (SHOP_TAB === 'up') h += SHOP.up.filter(it => it.id !== 'shadow' || FEAT.shadow).map(it => { const lv = S.up[it.id] || 0, max = lv >= it.prices.length; return '<div class="shop-it"><i class="sw up">' + lv + '/' + it.prices.length + '</i><b>' + esc(it.name) + '<small>' + esc(it.desc) + '</small></b><button class="btn btn-small" data-buy="up:' + it.id + '"' + (max ? ' disabled' : '') + '>' + (max ? 'Максимум' : it.prices[lv]) + '</button></div>'; }).join('');
   const P = SHOP.potion; if (SHOP_TAB === 'up') h += '<h3>Зелья</h3><div class="shop-it"><i class="sw up">' + S.potions + '</i><b>' + esc(P.name) + '<small>' + esc(P.desc) + '</small></b><button class="btn btn-small" data-buy="potion:heart">' + P.price + '</button></div>';
   $('#shopList').innerHTML = h;
+  if (SHOP_TAB === 'skins') requestAnimationFrame(() => requestAnimationFrame(() => { try { neonTube(); } catch(e) {} }));
 }
+window.addEventListener('resize', () => { const sc = $('#scrShop'); if (SHOP_TAB === 'skins' && sc && !sc.hidden) try { neonTube(); } catch(e) {} });
+/* one flexible neon tube for the whole wall: sags from pin to pin, U-loops down at the sides to the next row (serpentine),
+   colour flows pink → violet → cyan down the wall, light pulses run along it. Layered strokes, no SVG filters (cheap on phones). */
+window.neonTube = function(){
+  const grid = document.querySelector('#scrShop .tag-grid'); if (!grid) return;
+  const old = grid.querySelector('.neon-tube'); if (old) old.remove();
+  const gr = grid.getBoundingClientRect(), cards = [...grid.querySelectorAll('.tag-card')]; if (!cards.length) return;
+  const rows = [];
+  cards.forEach(c => { const h = c.querySelector('.tag-hook'); if (!h) return; const r = h.getBoundingClientRect(); const x = r.left + r.width / 2 - gr.left, y = r.top + r.height * 7 / 30 - gr.top;
+    let row = rows.find(o => Math.abs(o.y - y) < 20); if (!row) rows.push(row = {y, p:[]}); row.p.push(x); });
+  rows.sort((a, b) => a.y - b.y); rows.forEach(r => r.p.sort((a, b) => a - b));
+  const W = gr.width, H = grid.scrollHeight, L = -12, R = W + 12, sag = 16;
+  let d = '', dir = 1;
+  rows.forEach((row, i) => {
+    const pts = dir > 0 ? row.p : row.p.slice().reverse(), y = row.y;
+    if (i === 0) { const sx = dir > 0 ? L : R; d += `M${sx - dir * 6},${y + 22} C${sx - dir * 10},${y - 8} ${sx + dir * 22},${y - 14} ${sx + dir * 20},${y + 4} C${sx + dir * 18},${y + 16} ${sx + dir * 2},${y + 12} ${sx + dir * 8},${y + 2} Q${(sx + pts[0]) / 2},${y + sag * 1.2} ${pts[0]},${y}`; }
+    for (let k = 1; k < pts.length; k++) { const a = pts[k - 1], b = pts[k]; d += ` Q${(a + b) / 2},${y + sag * 2} ${b},${y}`; }
+    const last = pts[pts.length - 1], next = rows[i + 1];
+    if (next) {
+      const side = dir > 0 ? R : L, ny = next.y, nfirst = dir > 0 ? Math.max(...next.p) : Math.min(...next.p);
+      d += ` Q${(last + side) / 2},${y + sag * 1.6} ${side - dir * 2},${y + 30} C${side + dir * 14},${y + 60} ${side + dir * 14},${ny - 40} ${side - dir * 2},${ny - 26} Q${(nfirst + side) / 2},${ny + sag * 0.2} ${nfirst},${ny}`;
+    } else {
+      const side = dir > 0 ? R : L;
+      d += ` Q${(last + side) / 2},${y + sag * 1.6} ${side - dir * 4},${y + 26} C${side + dir * 10},${y + 40} ${side - dir * 16},${y + 60} ${side - dir * 6},${y + 44}`;
+    }
+    dir = -dir;
+  });
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'neon-tube'); svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = `<defs><linearGradient id="ntG" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${H}"><stop offset="0" stop-color="#ff4fc8"/><stop offset=".5" stop-color="#a46bff"/><stop offset="1" stop-color="#3fe6ff"/></linearGradient></defs>
+    <path d="${d}" class="nt-halo"/><path d="${d}" class="nt-glow"/><path d="${d}" class="nt-tube"/><path d="${d}" class="nt-core"/><path d="${d}" class="nt-pulse" pathLength="1000"/>`;
+  grid.appendChild(svg);
+};
+
 function renderQuests(){
   ensureDaily();
   $('#qsStreak').textContent = S.streak.n ? 'Серия: ' + S.streak.n + ' · выполни все три задания, чтобы продлить' : 'Выполни все три задания дня — начнётся серия с бонусом';
