@@ -2981,12 +2981,13 @@ function KB(){
       for (const pt of parts) {
         const g = pt.geo.index ? pt.geo.toNonIndexed() : pt.geo.clone();
         _ke.set(pt.r[0], pt.r[1], pt.r[2]); _kq.setFromEuler(_ke); _kp.set(pt.p[0], pt.p[1], pt.p[2]); _ks.set(pt.s[0], pt.s[1], pt.s[2]);
-        _km.compose(_kp, _kq, _ks); g.applyMatrix4(_km);
+        _km.compose(_kp, _kq, _ks); const fnC = typeof pt.color === 'function', loc = fnC ? g.attributes.position.array.slice() : null; g.applyMatrix4(_km);
         const pa = g.attributes.position, na = g.attributes.normal, n = pa.count;
         let y0 = Infinity, y1 = -Infinity; for (let i = 0; i < n; i++) { const y = pa.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
-        const grad = Array.isArray(pt.color); _kc0.set(grad ? pt.color[0] : pt.color); _kc1.set(grad ? pt.color[1] : pt.color);
+        const grad = Array.isArray(pt.color); if (!fnC) { _kc0.set(grad ? pt.color[0] : pt.color); _kc1.set(grad ? pt.color[1] : pt.color); }
         for (let i = 0; i < n; i++) {
           P.push(pa.getX(i), pa.getY(i), pa.getZ(i)); N.push(na.getX(i), na.getY(i), na.getZ(i));
+          if (fnC) { const t0 = i - i % 3, c = pt.color((loc[t0 * 3] + loc[t0 * 3 + 3] + loc[t0 * 3 + 6]) / 3, (loc[t0 * 3 + 1] + loc[t0 * 3 + 4] + loc[t0 * 3 + 7]) / 3, (loc[t0 * 3 + 2] + loc[t0 * 3 + 5] + loc[t0 * 3 + 8]) / 3); C.push(c.r, c.g, c.b); continue; }
           const k = grad ? clamp((pa.getY(i) - y0) / Math.max(1e-4, y1 - y0), 0, 1) : 0;
           C.push(_kc0.r + (_kc1.r - _kc0.r) * k, _kc0.g + (_kc1.g - _kc0.g) * k, _kc0.b + (_kc1.b - _kc0.b) * k);
         }
@@ -3449,7 +3450,101 @@ Object.assign(KIT, {
   }
 });
 /* ---- level obstacles: ice spikes (rise from the ground, jump or dodge) and bouncy mushrooms (free sky-jump through candies) ---- */
+/* ---- v21.3: pop-up traps take the look of their chapter. Same rule everywhere: they rise from the ground right in front of her — jump or change lane.
+   port (winter) — ice spikes · forest — candy canes (dark liquorice ones in the night stages) · city (swamp) — thorny snags · tower — crystals · workshop — a gear from a slot ---- */
+const _sE = new T.Euler(), _sV = new T.Vector3();
+/* add a part along a tilted axis: base point + distance along the axis */
+function kAx(k, geo, col, base, rot, along, s){ _sE.set(rot[0], rot[1], rot[2]); _sV.set(0, along, 0).applyEuler(_sE); k.add(geo, col, [base[0] + _sV.x, base[1] + _sV.y, base[2] + _sV.z], rot, s); }
+/* candy spikes: twisted peppermint horns — spiral stripes, glossy white tip */
+function candyCanes(dark){
+  const k = KB(), cA = new T.Color(dark ? 0x2a1238 : 0xe8243c), cA2 = new T.Color(dark ? 0x4a1c66 : 0xff5a7a), cB = new T.Color(dark ? 0xa8ff4a : 0xfff6f0), cT = new T.Color(dark ? 0xe0ffb0 : 0xffffff), _c = new T.Color();
+  k.add(halfSph(1.0, 16, 5), dark ? [0x24102e, 0x5a2a7a] : [0xff7ab0, 0xffd4e8], [0, 0, 0], [0, 0, 0], [1, 0.16, 1]);
+  [[0, 0, 1.55, 0.3, 0, 0], [0.45, 0.18, 1.1, 0.24, -0.28, 0.6], [-0.46, 0.12, 1.2, 0.25, 0.26, 1.7], [0.16, -0.42, 0.95, 0.22, 0.14, 2.6], [-0.24, 0.46, 0.85, 0.2, -0.16, 3.4], [0.58, -0.3, 0.72, 0.18, -0.34, 4.4], [-0.56, -0.34, 0.78, 0.18, 0.32, 5.2]].forEach(([x, z, h, r, rz, ry], s) => {
+    const col = (px, py, pz) => { const t = py / h + 0.5, a = Math.atan2(pz, px) / (Math.PI * 2) + 0.5, f = (a * 2 + t * 3.2 + s * 0.37) % 1;
+      if (t > 0.86) return _c.copy(cT); return f < 0.34 ? _c.copy(cA).lerp(cA2, t) : f < 0.42 ? _c.copy(cA2) : _c.copy(cB); };
+    kAx(k, cone(r, h, 16, 12), col, [x, 0.08, z], [x * 0.35, ry, rz], h / 2);
+  });
+  [[0.75, 0.12, 0.1, 0xffd23a], [-0.72, 0.1, -0.12, 0x5ad6ff], [0.05, 0.1, 0.78, dark ? 0xff5ad0 : 0x7dff9a], [-0.1, 0.1, -0.8, 0xffffff]].forEach(([x, y, z, c]) => k.add(ico(0.12, 0), c, [x, y, z]));
+  return k.build(dark ? 'spikeCandyDark' : 'spikeCandy');
+}
+Object.assign(KIT, {
+  spikeCandy(){ return candyCanes(false); },
+  spikeCandyDark(){ return candyCanes(true); },
+  spikeRoots(){
+    const k = KB(), W = [0x2e1e14, 0x6a4a2e], MOSS = [0x3f6a2a, 0x8ac25a];
+    k.add(cyl(1.0, 1.12, 0.1, 14), [0x1e2416, 0x3a4626], [0, 0.04, 0]);
+    k.add(halfSph(0.55, 10, 4), [0x2a2016, 0x4a3a26], [0, 0.05, 0], [0, 0, 0], [1, 0.45, 1]);
+    /* roots: three tapered segments each, bending outward then curling back in, thorns on the outside */
+    [[0, 0, 0, 1.5], [1.9, 0.5, 0.2, 1.2], [3.9, -0.5, 0.15, 1.25], [5.4, 0.35, -0.4, 1.0]].forEach(([ang, x0, z0, h], ri) => {
+      let bx = x0 * 0.6, by = 0.06, bz = z0 * 0.6, r = 0.25 - ri * 0.02; const seg = 3, L = h * 1.15 / seg;
+      for (let s = 0; s < seg; s++) {
+        const bend = [0.18, 0.42, -0.25][s] * (ri ? 1 : 0.6), rot = [Math.sin(ang) * bend, ang, Math.cos(ang) * bend], r1 = r * (s === seg - 1 ? 0.08 : 0.62);
+        kAx(k, cyl(r1, r, L * 1.04, 6), W, [bx, by, bz], rot, L / 2);
+        if (s === 0) kAx(k, halfSph(r * 1.35, 8, 3), MOSS, [bx, by, bz], rot, L * 0.15, [1, 0.6, 1]);
+        for (let t = 0; t < 2; t++) { const a2 = ang + (t ? 1.6 : -1.4) + s; const tr = [rot[0] + Math.cos(a2) * 1.1, rot[1], rot[2] + Math.sin(a2) * 1.1]; _sE.set(rot[0], rot[1], rot[2]); _sV.set(0, L * (0.35 + t * 0.3), 0).applyEuler(_sE); kAx(k, cone(r * 0.38, r * 1.9, 4), [0xb8a878, 0xfff2c8], [bx + _sV.x, by + _sV.y, bz + _sV.z], tr, r * 0.6); }
+        _sE.set(rot[0], rot[1], rot[2]); _sV.set(0, L, 0).applyEuler(_sE); bx += _sV.x; by += _sV.y; bz += _sV.z; r = r1;
+      }
+      k.add(ico(0.07, 0), 0xc8ff6a, [bx, by, bz]);
+    });
+    [[0.7, -0.5], [-0.75, 0.45]].forEach(([x, z]) => { k.add(cyl(0.05, 0.07, 0.3, 5), 0xe8dcc0, [x, 0.15, z]); k.add(halfSph(0.17, 8, 3), [0x6a2a6a, 0xc85ad0], [x, 0.28, z], [0, 0, 0], [1, 0.7, 1]); });
+    return k.build('spikeRoots');
+  },
+  spikeCrystal(){
+    const k = KB();
+    [[0, 0, 0.5], [0.5, 0.3, 0.38], [-0.45, -0.25, 0.42], [0.3, -0.5, 0.32], [-0.5, 0.45, 0.3]].forEach(([x, z, r]) => k.add(ico(r, 0), [0x2e2840, 0x5e5478], [x, r * 0.25, z], [x, z, 0], [1, 0.55, 1]));
+    [[0, 0, 1.5, 0.27, 0, 0], [0.42, 0.22, 1.05, 0.2, -0.3, 1], [-0.44, 0.1, 1.15, 0.22, 0.28, 2], [0.18, -0.42, 0.9, 0.18, 0.16, 3], [-0.22, 0.42, 0.8, 0.17, -0.2, 4], [0.6, -0.28, 0.65, 0.14, -0.4, 5], [-0.58, -0.32, 0.7, 0.15, 0.38, 0]].forEach(([x, z, h, r, rz, c]) => {
+      const C = [[0x5a1fa8, 0xd9a6ff], [0x1f6aa8, 0x9ef2ff], [0x8a1f8a, 0xffa6e8]][c % 3], rot = [x * 0.4, c * 0.7, rz], hb = h * 0.72;
+      kAx(k, cyl(r, r * 0.92, hb, 6), C, [x, 0.12, z], rot, hb / 2);
+      kAx(k, cone(r, h - hb, 6), [C[1], 0xffffff], [x, 0.12, z], rot, hb + (h - hb) / 2);
+    });
+    return k.build('spikeCrystal');
+  },
+  spikeGear(){
+    const k = KB(), CU = [0x7a3e18, 0xf0a65a], ST = [0x2e2e38, 0x8e8e9c], R = 0.92;
+    k.add(cyl(R, R, 0.24, 28), CU, [0, 0, 0], [Math.PI / 2, 0, 0]);
+    for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; k.add(box(0.3, 0.32, 0.24), CU, [Math.cos(a) * (R + 0.12), Math.sin(a) * (R + 0.12), 0], [0, 0, a + Math.PI / 2]); }
+    k.add(cyl(R * 0.72, R * 0.72, 0.28, 24), [0x5a2c12, 0xb8743a], [0, 0, 0], [Math.PI / 2, 0, 0]);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3; k.add(cyl(0.15, 0.15, 0.3, 10), [0x1a0e06, 0x3a2412], [Math.cos(a) * 0.48, Math.sin(a) * 0.48, 0], [Math.PI / 2, 0, 0]); }
+    k.add(cyl(0.26, 0.26, 0.36, 12), ST, [0, 0, 0], [Math.PI / 2, 0, 0]);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; k.add(ico(0.045, 0), 0xe8e8f0, [Math.cos(a) * 0.17, Math.sin(a) * 0.17, 0.19]); }
+    return k.build('spikeGear');
+  },
+  gearSlot(){
+    const k = KB();
+    k.add(box(2.7, 0.05, 0.5), 0x120c08, [0, 0.03, 0]);
+    k.add(box(2.9, 0.07, 0.1), [0x4a4a56, 0x9a9aa8], [0, 0.04, 0.3]); k.add(box(2.9, 0.07, 0.1), [0x4a4a56, 0x9a9aa8], [0, 0.04, -0.3]);
+    for (let i = 0; i < 6; i++) k.add(box(0.22, 0.075, 0.1), i % 2 ? 0x1a1a1e : 0xffc21a, [-1.25 + i * 0.5, 0.045, 0.3]);
+    return k.build('gearSlot');
+  }
+});
+const SPIKE_RING = {ice:0x7fdcff, candy:0xff7ab0, candyDark:0xb8ff5a, roots:0x9adf5a, crystal:0xc89aff, gear:0xffb03a};
+function spikeStyle(){
+  const id = curCh().id;
+  if (id === 'port') return 'ice'; if (id === 'city') return 'roots'; if (id === 'tower') return 'crystal'; if (id === 'workshop') return 'gear';
+  const pal = (STAGES[clamp(G.stage || 0, 0, STAGES.length - 1)] || {}).pal;
+  return ['witch', 'night', 'twilight', 'astral'].indexOf(pal) >= 0 ? 'candyDark' : 'candy';
+}
+function spikeSfx(st){
+  if (st === 'ice') { sfx.spike(); return; }
+  if (st === 'candy' || st === 'candyDark') { tone(700, 1300, 0.07, 'square', 0.025); tone(1500, 2300, 0.1, 'triangle', 0.03, 0.035); tone(st === 'candy' ? 2600 : 1900, 2900, 0.08, 'sine', 0.02, 0.08); return; }
+  if (st === 'roots') { tone(110, 60, 0.35, 'sawtooth', 0.04); tone(180, 95, 0.28, 'triangle', 0.04, 0.03); tone(70, 50, 0.4, 'sine', 0.08, 0.02); return; }
+  if (st === 'crystal') { tone(1568, 1568, 0.45, 'sine', 0.03); tone(2349, 2349, 0.4, 'sine', 0.022, 0.04); tone(3136, 2960, 0.35, 'triangle', 0.012, 0.08); return; }
+  if (st === 'gear') { tone(200, 170, 0.1, 'square', 0.035); tone(420, 400, 0.07, 'square', 0.025, 0.06); tone(90, 260, 0.45, 'sawtooth', 0.02, 0.04); }
+}
 function buildSpikes(g, u){
+  const st = A.ok ? spikeStyle() : 'ice'; u.sty = st; u.up = 0;
+  if (st === 'gear') {
+    g.add(kitNode('gearSlot').clone());
+    const gw = new T.Group(), gm = kitNode('spikeGear').clone(); gw.add(gm); gw.position.y = -1.25; gw.scale.setScalar(1.12); g.add(gw); u.spk = gw; u.gear = gm;
+  } else {
+    const name = {ice:'spikeCluster', candy:'spikeCandy', candyDark:'spikeCandyDark', roots:'spikeRoots', crystal:'spikeCrystal'}[st];
+    const sp = A.ok ? kitNode(name).clone() : M(cone(0.5, 1.2, 5), mat(0x9ff0ff), 0, 0.6, 0);
+    sp.scale.set(1, 0.05, 1); g.add(sp); u.spk = sp;
+  }
+  const ring = M(circ(1.0, 18), mat(SPIKE_RING[st] || 0x7fdcff, {basic:true, opacity:0.45}), 0, 0.05, 0); ring.rotation.x = -Math.PI / 2; g.add(ring);
+  addShadow(g, 0.8);
+}
+function buildSpikes0(g, u){
   const sp = A.ok ? kitNode('spikeCluster').clone() : M(cone(0.5, 1.2, 5), mat(0x9ff0ff), 0, 0.6, 0);
   sp.scale.set(1, 0.05, 1); g.add(sp); u.spk = sp; u.up = 0;
   const ring = M(circ(1.0, 18), mat(0x7fdcff, {basic:true, opacity:0.45}), 0, 0.05, 0); ring.rotation.x = -Math.PI / 2; g.add(ring);
@@ -3463,8 +3558,10 @@ function buildBouncer(g, u){
 }
 function updateLevelObstacle(o, u, sdt){
   if (u.kind === 'spikes') {
-    if (o.position.z > -15 && u.up < 1) { if (u.up === 0) sfx.spike(); u.up = Math.min(1, u.up + sdt * 5); }
-    u.spk.scale.y = Math.max(0.05, u.up < 1 ? easeOutBack(u.up) : 1);
+    if (o.position.z > -15 && u.up < 1) { if (u.up === 0) spikeSfx(u.sty || 'ice'); u.up = Math.min(1, u.up + sdt * 5); }
+    const e = u.up < 1 ? easeOutBack(u.up) : 1;
+    if (u.gear) { u.spk.position.y = -1.25 + 1.17 * Math.min(1.08, e); if (u.up > 0) u.gear.rotation.z -= sdt * 5.5; }
+    else u.spk.scale.y = Math.max(0.05, e);
   } else if (u.kind === 'bounce') {
     u.sq = Math.max(0, u.sq - sdt * 2.2); const s = u.sq > 0 ? Math.sin(u.sq * 18) * u.sq : Math.sin(G.clock * 5) * 0.03;
     u.cap.scale.set(1 + s * 0.6, 1 - s, 1 + s * 0.6); u.ring.scale.setScalar(1 + Math.sin(G.clock * 6) * 0.08);
@@ -5659,7 +5756,7 @@ const CH_WORLD = {
     {name:'Тихая заводь', sub:'Под ногами хлюпает', pal:'swamp', set:'swamp', bio:'sw', pano:'sw', kinds:K_('rock', 'log', 'log')},
     {name:'Грибные топи', sub:'Грибы прыгают через тропу', pal:'swamp', set:'swamp', bio:'sw', pano:'sw', kinds:K_('rock', 'log', 'bounce', 'mob', 'beast')},
     {name:'Гнилая гать', sub:'Туман густеет', pal:'bog', set:'swamp', bio:'sw', pano:'sw', kinds:K_('log', 'bounce', 'bats', 'mob', 'beast')},
-    {name:'Черепные грибы', sub:'Батуты, мыши и шипы', pal:'bog', set:'swamp', bio:'sw', pano:'sw', kinds:K_('bounce', 'log', 'bats', 'spikes', 'mob', 'beast')},
+    {name:'Черепные грибы', sub:'Батуты, мыши и колючие коряги', pal:'bog', set:'swamp', bio:'sw', pano:'sw', kinds:K_('bounce', 'log', 'bats', 'spikes', 'mob', 'beast')},
     {name:'Туман над трясиной', sub:'Видно только ближние волны', pal:'bog', set:'swamp', bio:'sw', pano:'sw', kinds:K_('bounce', 'log', 'bats', 'spikes', 'mob', 'beast')},
     {name:'Ведьмин час', sub:'Болотные огни', pal:'witch', set:'swamp', bio:'sw', pano:'sw', kinds:K_('rock', 'log', 'bats', 'mob', 'spikes', 'beast')},
     {name:'Болотные огни', sub:'Двойные ловушки', pal:'witch', set:'swamp', bio:'sw', pano:'sw', kinds:K_('rock', 'log', 'bats', 'mob', 'mob', 'spikes', 'beast')},
