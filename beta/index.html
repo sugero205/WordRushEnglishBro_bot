@@ -9706,7 +9706,7 @@ function skinCards(){
     const own = S.owned.skin.indexOf(s.id) >= 0, eq = S.equip.skin === s.id, [rar, cls] = skinRarity(s);
     const foot = eq ? '<span class="tag-own"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6" fill="none" stroke="#1e1838" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Надето</span>'
       : own ? '<span class="tag-own has">Надеть</span>' : isReward(s) ? '<span class="tag-own has">Босс</span>' : '<span class="tag-price">' + TAG_CANDY + s.price.toLocaleString('ru-RU').replace(/\s/g, ' ') + '</span>';
-    return '<button class="tag-card ' + cls + '" data-skin="' + s.id + '" aria-label="Скин «' + esc(s.name) + '»">' + TAG_HOOK + '<span class="tag-body"><span class="tag-name">' + esc(s.name) + '</span><span class="tag-img"><img src="a/skin' + (s.k < 0 ? '_base' : s.k) + (s.k === 5 ? '_c2' : '_c') + '.webp" alt="" loading="lazy"></span><span class="tag-foot"><span class="tag-rar">' + rar + '</span>' + foot + '</span></span>' + (isReward(s) && !own ? '<span class="tag-badge">' + (s.hard ? 'ХАРД' : 'БОСС') + '</span>' : '') + '</button>';
+    return '<button class="tag-card ' + cls + '" data-skin="' + s.id + '" aria-label="Скин «' + esc(s.name) + '»">' + TAG_HOOK + '<span class="tag-body"><span class="tag-name">' + esc(s.name) + '</span><span class="tag-img"><img src="a/skin' + (s.k < 0 ? '_base' : s.k) + (s.k === 5 ? '_c3' : '_c') + '.webp" alt="" loading="lazy"></span><span class="tag-foot"><span class="tag-rar">' + rar + '</span>' + foot + '</span></span>' + (isReward(s) && !own ? '<span class="tag-badge">' + (s.hard ? 'ХАРД' : 'БОСС') + '</span>' : '') + '</button>';
   }).join('') + '</div>';
 }
 
