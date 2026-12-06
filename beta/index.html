@@ -5973,17 +5973,22 @@ function bodyMats(){
   const L = []; if (A.heroGL) A.heroGL.scene.traverse(o => { if (o.isMesh && o.name === 'HeroBody' && o.material && !o.material.userData.outline && L.indexOf(o.material) < 0) L.push(o.material); });
   if (L.length) { SKIN.mats = L; SKIN.base = L[0].map; } return L;
 }
+/* v21.2: *_n textures — the strip of bare skin at the back of the neck is repainted as collar knit (same UV layout for every skin) */
 function skinTex(k, cb){
-  if (k < 0) { cb(SKIN.base); return; }
+  if (k < 0) {
+    const have = SKIN.tex.base; if (have && have.wrOk) { cb(have); return; } if (have) { have.cbs.push(cb); return; }
+    const b0 = SKIN.base, t = new T.TextureLoader().load('a/skin_base_n.webp', tx => { tx.wrOk = true; (tx.cbs || []).forEach(f => f(tx)); tx.cbs = []; }, undefined, () => { t.wrOk = true; (t.cbs || []).forEach(f => f(b0)); t.cbs = []; SKIN.tex.base = {wrOk:true, fallback:b0}; });
+    t.flipY = false; if (b0) { t.encoding = b0.encoding; t.wrapS = b0.wrapS; t.wrapT = b0.wrapT; t.anisotropy = b0.anisotropy; } t.cbs = [cb]; SKIN.tex.base = t; return;
+  }
   const have = SKIN.tex[k]; if (have && have.wrOk) { cb(have); return; }
   if (have) { have.cbs.push(cb); return; }
-  const t = new T.TextureLoader().load('a/skin' + k + '.webp', tx => { tx.wrOk = true; (tx.cbs || []).forEach(f => f(tx)); tx.cbs = []; }, undefined, () => {});
+  const t = new T.TextureLoader().load('a/skin' + k + '_n.webp', tx => { tx.wrOk = true; (tx.cbs || []).forEach(f => f(tx)); tx.cbs = []; }, undefined, () => {});
   t.flipY = false; t.cbs = [cb]; SKIN.tex[k] = t;
 }
 function wearSkin(id){
   const sk = SKINS.find(s => s.id === id) || SKINS[0], L = bodyMats(); if (!L.length) return;
   SKIN.want = sk.id;
-  skinTex(sk.k, tex => { if (!tex || SKIN.want !== sk.id) return; L.forEach(m => { m.map = tex; m.needsUpdate = true; }); });
+  skinTex(sk.k, tex => { if (tex && tex.fallback) tex = tex.fallback; if (!tex || SKIN.want !== sk.id) return; L.forEach(m => { m.map = tex; m.needsUpdate = true; }); });
 }
 function applyOutfit(){ skinInit(); wearSkin(S.equip.skin); }
 function skinCards(){
@@ -8425,7 +8430,7 @@ function wearSkin(id){
   if (id === 'ed') { if (SKED.wornTex) { skWearTex(SKED.wornTex); return; } skRestoreWorn(); return; }
   const sk = SKINS.find(s => s.id === id) || SKINS[0], L = bodyMats(); if (!L.length) return;
   SKIN.want = sk.id;
-  skinTex(sk.k, tex => { if (!tex || SKIN.want !== sk.id) return; L.forEach(m => { m.map = tex; m.needsUpdate = true; }); });
+  skinTex(sk.k, tex => { if (tex && tex.fallback) tex = tex.fallback; if (!tex || SKIN.want !== sk.id) return; L.forEach(m => { m.map = tex; m.needsUpdate = true; }); });
 }
 async function skRestoreWorn(){
   if (!BETA || SKED.restoring) return; SKED.restoring = true;
